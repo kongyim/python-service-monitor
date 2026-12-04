@@ -6,7 +6,7 @@ import httpx
 from service_monitor.models import CheckResult, ServiceConfig
 
 
-class HttpServcieChecker:
+class HttpServiceChecker:
     def __init__(
         self,
         client: httpx.AsyncClient,
