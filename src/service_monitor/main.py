@@ -2,9 +2,10 @@ from time import perf_counter
 
 import httpx
 
-from service_monitor.checker import check_service
+from service_monitor.checker import HttpServcieChecker
 from service_monitor.models import ServiceConfig
 from service_monitor.report import print_service_table, print_summary
+from service_monitor.runner import run_checks
 
 
 def main() -> None:
@@ -16,8 +17,11 @@ def main() -> None:
         ServiceConfig("Invalid Domain", "https://example.invalid"),
     ]
     start = perf_counter()
+
     with httpx.Client(timeout=5.0, follow_redirects=True) as client:
-        results = [check_service(client, service) for service in services]
+        checker = HttpServcieChecker(client)
+        results = run_checks(checker, services)
+
     elapsed = perf_counter() - start
     print(f"Total execution time: {elapsed:.2f} seconds")
 
