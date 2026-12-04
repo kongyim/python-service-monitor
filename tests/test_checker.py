@@ -1,7 +1,9 @@
+from unittest.mock import AsyncMock, patch
+
 import httpx
 import pytest
 
-from service_monitor.checker import HttpServiceChecker
+from service_monitor.checker import HttpServiceChecker, MockServiceChecker
 from service_monitor.models import ServiceConfig, ServiceStatus
 
 
@@ -82,3 +84,19 @@ async def test_check_connection_error(
         assert result.status_code is None
         assert result.status == ServiceStatus.DOWN
         assert result.error == "Connection refused"
+
+
+async def test_mock_service_checker(service_config: ServiceConfig) -> None:
+    with patch(
+        "service_monitor.checker.asyncio.sleep",
+        new_callable=AsyncMock,
+    ) as mock_sleep:
+        checker = MockServiceChecker()
+        result = await checker.check(service_config)
+    mock_sleep.assert_awaited_once_with(1)
+
+    assert result.name == service_config.name
+    assert result.url == service_config.url
+    assert result.status_code == 200
+    assert result.response_time == 1000.0
+    assert result.error is None
