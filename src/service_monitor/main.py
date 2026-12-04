@@ -9,11 +9,11 @@ from service_monitor.report import print_service_table, print_summary
 
 def main() -> None:
     services: list[ServiceConfig] = [
-        {"name": "Google", "url": "https://google.com"},
-        {"name": "GitHub", "url": "https://github.com"},
-        {"name": "HTTP 503", "url": "https://httpbin.org/status/503"},
-        {"name": "Timeout Test", "url": "https://httpbin.org/delay/10"},
-        {"name": "Invalid Domain", "url": "https://example.invalid"},
+        ServiceConfig("Google", "https://google.com"),
+        ServiceConfig("GitHub", "https://github.com"),
+        ServiceConfig("HTTP 503", "https://httpbin.org/status/503"),
+        ServiceConfig("Timeout Test", "https://httpbin.org/delay/10"),
+        ServiceConfig("Invalid Domain", "https://example.invalid"),
     ]
     start = perf_counter()
     with httpx.Client(timeout=5.0, follow_redirects=True) as client:
