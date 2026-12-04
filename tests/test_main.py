@@ -21,7 +21,7 @@ def test_main_default(
     ) as mock_main:
         main()
 
-    mock_main.assert_awaited_once()
+    mock_main.assert_awaited_once_with(5)
 
 
 def test_main_benchmark(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -70,3 +70,34 @@ def test_main_invalid_argument(
     output = capsys.readouterr().err
 
     assert "unrecognized arguments" in output
+
+
+def test_main_custom_concurrency(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["service-monitor", "--concurrency", "3"],
+    )
+    with patch(
+        "service_monitor.main.async_main",
+        new_callable=AsyncMock,
+    ) as mock_main:
+        main()
+
+    mock_main.assert_awaited_once_with(3)
+
+
+@pytest.mark.parametrize("concurrency", ["0", "-1"])
+def test_main_invalid_concurrency(
+    concurrency: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["service-monitor", "--concurrency", concurrency])
+
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+
+    assert exc_info.value.code == 2
+
+    assert "--concurrency must be at least 1" in capsys.readouterr().err
