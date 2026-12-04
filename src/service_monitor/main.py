@@ -1,3 +1,4 @@
+import asyncio
 from time import perf_counter
 
 import httpx
@@ -8,7 +9,7 @@ from service_monitor.report import print_service_table, print_summary
 from service_monitor.runner import run_checks
 
 
-def main() -> None:
+async def async_main() -> None:
     services: list[ServiceConfig] = [
         ServiceConfig("Google", "https://google.com"),
         ServiceConfig("GitHub", "https://github.com"),
@@ -18,15 +19,19 @@ def main() -> None:
     ]
     start = perf_counter()
 
-    with httpx.Client(timeout=5.0, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
         checker = HttpServcieChecker(client)
-        results = run_checks(checker, services)
+        results = await run_checks(checker, services)
 
     elapsed = perf_counter() - start
     print(f"Total execution time: {elapsed:.2f} seconds")
 
     print_service_table(results)
     print_summary(results)
+
+
+def main() -> None:
+    asyncio.run(async_main())
 
 
 if __name__ == "__main__":

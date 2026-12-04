@@ -6,15 +6,15 @@ from service_monitor.models import CheckResult, ServiceConfig
 
 
 class HttpServcieChecker:
-    def __init__(self, client: httpx.Client) -> None:
+    def __init__(self, client: httpx.AsyncClient) -> None:
         self._client = client
 
-    def check(self, service: ServiceConfig) -> CheckResult:
+    async def check(self, service: ServiceConfig) -> CheckResult:
         start = perf_counter()
         status_code: int | None = None
         error: str | None = None
         try:
-            response = self._client.get(service.url)
+            response = await self._client.get(service.url)
             status_code = response.status_code
         except httpx.TimeoutException:
             error = "Request timed out"
