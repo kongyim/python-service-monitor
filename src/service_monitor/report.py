@@ -1,19 +1,11 @@
 from statistics import mean
-from typing import Literal, TypedDict
 
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-
-class Service(TypedDict):
-    name: str
-    status: int
-    response_time: int
-
-
-def get_status_description(status_code: int) -> Literal["UP", "DOWN"]:
-    return "UP" if 200 <= status_code < 300 else "DOWN"
+from service_monitor.health import get_status_description
+from service_monitor.models import Service
 
 
 def print_service_table(services: list[Service]) -> None:
@@ -63,19 +55,3 @@ def print_summary(services: list[Service]) -> None:
         f"({slowest_service['response_time']:,} ms)"
     )
     console.print(Panel(summary, title="Summary", expand=False))
-
-
-def main() -> None:
-    services: list[Service] = [
-        {"name": "Google", "status": 200, "response_time": 120},
-        {"name": "GitHub", "status": 200, "response_time": 250},
-        {"name": "My API", "status": 503, "response_time": 1500},
-        {"name": "Payment API", "status": 500, "response_time": 800},
-        {"name": "OpenAI", "status": 200, "response_time": 180},
-    ]
-    print_service_table(services)
-    print_summary(services)
-
-
-if __name__ == "__main__":
-    main()
