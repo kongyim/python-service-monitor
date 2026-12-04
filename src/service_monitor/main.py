@@ -1,5 +1,6 @@
-import httpx
 from time import perf_counter
+
+import httpx
 
 from service_monitor.checker import check_service
 from service_monitor.models import ServiceConfig
