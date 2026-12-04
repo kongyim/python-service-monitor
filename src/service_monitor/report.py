@@ -32,7 +32,11 @@ def print_service_table(services: list[Service]) -> None:
         if service["error"]
     ]
     for error in errors:
-        console.print(f"[red]{error}[/red]")
+        console.print(
+            error,
+            style="red",
+            markup=False,
+        )
 
 
 def print_summary(services: list[Service]) -> None:
@@ -53,14 +57,27 @@ def print_summary(services: list[Service]) -> None:
     failed_names = ", ".join(service["name"] for service in down_services)
 
     average_response_time = mean(service["response_time"] for service in services)
+    average_healthy_response_time = (
+        mean(service["response_time"] for service in up_services)
+        if up_services
+        else None
+    )
+    healthy_response_time_text = (
+        f"{average_healthy_response_time:,.2f} ms"
+        if average_healthy_response_time is not None
+        else "N/A"
+    )
     slowest_service = max(services, key=lambda x: x["response_time"])
+    availability = len(up_services) / len(services) * 100
     summary = (
         f"Total Services: {len(services)}\n"
         f"[green]UP: {len(up_services)}[/green]\n"
         f"[red]DOWN: {len(down_services)}[/red]\n"
         f"Failed Services: {failed_names or 'None'}\n"
-        f"Average response Time: {average_response_time:.2f} ms\n"
-        f"Slowest service: {slowest_service['name']} "
-        f"({slowest_service['response_time']:,} ms)"
+        f"Average Check Duration: {average_response_time:.2f} ms\n"
+        f"Average Healthy Response: {healthy_response_time_text}\n"
+        f"Slowest Check: {slowest_service['name']} "
+        f"({slowest_service['response_time']:,.2f} ms)\n"
+        f"Availability: {availability:.2f}%\n"
     )
     console.print(Panel(summary, title="Summary", expand=False))
