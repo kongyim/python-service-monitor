@@ -1,7 +1,9 @@
-from unittest.mock import AsyncMock, patch
-
-import httpx
 import pytest
+import pytest_asyncio
+import httpx
+from unittest.mock import AsyncMock, patch
+from collections.abc import AsyncIterator
+
 
 from service_monitor.checker import HttpServiceChecker, MockServiceChecker
 from service_monitor.models import ServiceConfig, ServiceStatus
@@ -13,6 +15,19 @@ def service_config() -> ServiceConfig:
         name="Test Service",
         url="https://example.com",
     )
+
+
+@pytest_asyncio.fixture
+async def http_client() -> AsyncIterator[httpx.AsyncClient]:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200)
+
+    transport = httpx.MockTransport(handler)
+
+    async with httpx.AsyncClient(
+        transport=transport,
+    ) as client:
+        yield client
 
 
 @pytest.mark.parametrize(
@@ -100,3 +115,14 @@ async def test_mock_service_checker(service_config: ServiceConfig) -> None:
     assert result.status_code == 200
     assert result.response_time == 1000.0
     assert result.error is None
+
+
+async def test_check_with_fixture(
+    http_client: httpx.AsyncClient,
+    service_config: ServiceConfig,
+) -> None:
+    checker = HttpServiceChecker(http_client)
+    result = await checker.check(service_config)
+
+    assert result.status_code == 200
+    assert result.is_healthy

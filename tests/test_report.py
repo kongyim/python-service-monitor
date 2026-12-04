@@ -1,10 +1,5 @@
-from collections.abc import AsyncIterator
-
-import httpx
 import pytest
-import pytest_asyncio
 
-from service_monitor.checker import HttpServiceChecker
 from service_monitor.models import CheckResult, ServiceConfig
 from service_monitor.report import (
     print_service_table,
@@ -134,27 +129,3 @@ def service_config() -> ServiceConfig:
         name="Test Service",
         url="https://example.com",
     )
-
-
-@pytest_asyncio.fixture
-async def http_client() -> AsyncIterator[httpx.AsyncClient]:
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200)
-
-    transport = httpx.MockTransport(handler)
-
-    async with httpx.AsyncClient(
-        transport=transport,
-    ) as client:
-        yield client
-
-
-async def test_check_with_fixture(
-    http_client: httpx.AsyncClient,
-    service_config: ServiceConfig,
-) -> None:
-    checker = HttpServiceChecker(http_client)
-    result = await checker.check(service_config)
-
-    assert result.status_code == 200
-    assert result.is_healthy
