@@ -13,7 +13,8 @@ def print_service_table(services: list[Service]) -> None:
     table = Table(title="Service Monitor")
     table.add_column("Service", style="cyan")
     table.add_column("Status", justify="center")
-    table.add_column("Response Time", justify="right")
+    table.add_column("HTTP", justify="right")
+    table.add_column("Time", justify="right")
 
     for service in services:
         status = get_status_description(service["status"])
@@ -21,9 +22,17 @@ def print_service_table(services: list[Service]) -> None:
         table.add_row(
             service["name"],
             f"[{color}]{status}[/{color}]",
-            f"{service['response_time']:,} ms",
+            f"{service['status'] or '-'}",
+            f"{service['response_time']:,.2f} ms",
         )
     console.print(table)
+    errors = [
+        f"{service['name']}: {service['error']}"
+        for service in services
+        if service["error"]
+    ]
+    for error in errors:
+        console.print(f"[red]{error}[/red]")
 
 
 def print_summary(services: list[Service]) -> None:
