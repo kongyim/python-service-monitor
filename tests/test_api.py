@@ -30,18 +30,24 @@ class MixedServiceChecker:
         self,
         service: ServiceConfig,
     ) -> CheckResult:
-        status_code = 200
+        status_code: int | None = 200
+        error: str | None = None
+
         if service.name == "HTTP 503":
             status_code = 503
-        if service.name == "Timeout Test" or service.name == "Invalid Domain":
+        elif service.name == "Timeout Test":
             status_code = None
+            error = "Request timed out"
+        elif service.name == "Invalid Domain":
+            status_code = None
+            error = "Connection failed"
 
         return CheckResult(
             name=service.name,
             url=service.url,
             status_code=status_code,
             response_time=100.0,
-            error=None,
+            error=error,
         )
 
 
@@ -199,18 +205,20 @@ async def test_create_mixed_check(
     assert data["execution_time"] >= 0
     assert len(data["results"]) == 5
 
+    expected = {
+        "Google": (200, "UP", True, None),
+        "GitHub": (200, "UP", True, None),
+        "HTTP 503": (503, "DOWN", False, None),
+        "Timeout Test": (None, "DOWN", False, "Request timed out"),
+        "Invalid Domain": (None, "DOWN", False, "Connection failed"),
+    }
+    assert {result["name"] for result in data["results"]} == set(expected)
+
     for result in data["results"]:
-        assert result["error"] is None
         assert result["response_time"] == 100.0
-        if result["name"] == "Google" or result["name"] == "GitHub":
-            assert result["status"] == "UP"
-            assert result["status_code"] == 200
-            assert result["is_healthy"] is True
-        if result["name"] == "Timeout Test" or result["name"] == "Invalid Domain":
-            assert result["status"] == "DOWN"
-            assert result["status_code"] == None
-            assert result["is_healthy"] is False
-        if result["name"] == "HTTP 503":
-            assert result["status"] == "DOWN"
-            assert result["status_code"] == 503
-            assert result["is_healthy"] is False
+        assert (
+            result["status_code"],
+            result["status"],
+            result["is_healthy"],
+            result["error"],
+        ) == expected[result["name"]]

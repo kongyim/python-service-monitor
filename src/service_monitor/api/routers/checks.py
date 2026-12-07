@@ -4,12 +4,12 @@ from fastapi import APIRouter
 
 from service_monitor.api.dependencies import CheckerDep
 from service_monitor.api.schemas import (
-    CheckResponse,
     CheckRequest,
+    CheckResponse,
     CheckResultResponse,
 )
-from service_monitor.runner import run_checks
 from service_monitor.config import get_services
+from service_monitor.runner import run_checks
 
 router = APIRouter(
     prefix="/checks",
