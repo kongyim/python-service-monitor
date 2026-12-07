@@ -1,9 +1,9 @@
+from collections.abc import AsyncIterator
+from unittest.mock import AsyncMock, patch
+
+import httpx
 import pytest
 import pytest_asyncio
-import httpx
-from unittest.mock import AsyncMock, patch
-from collections.abc import AsyncIterator
-
 
 from service_monitor.checker import HttpServiceChecker, MockServiceChecker
 from service_monitor.models import ServiceConfig, ServiceStatus
