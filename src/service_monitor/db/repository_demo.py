@@ -26,8 +26,20 @@ async def async_main() -> None:
             )
 
             raise RuntimeError("Simulated failure")
-    finally:
-        await engine.dispose()
+    except RuntimeError as exc:
+        if str(exc) != "Simulated failure":
+            raise
+        print("Simulated failure caught")
+
+    async with session_factory() as session:
+        repository = SqlAlchemyServiceRepository(session)
+
+        service = await repository.get_by_name(
+            "Rollback Test",
+        )
+
+        assert service is None
+        print("Rollback verified successfully")
 
 
 def main() -> None:
