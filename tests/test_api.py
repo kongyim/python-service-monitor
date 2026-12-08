@@ -197,3 +197,50 @@ async def test_create_mixed_check(
             result["is_healthy"],
             result["error"],
         ) == expected[result["name"]]
+
+
+async def test_check_active_servcies_only(
+    api_client: httpx.AsyncClient,
+    fake_checker: FakeServiceChecker,
+) -> None:
+    delete_reponse = await api_client.delete("/services/1")
+    assert delete_reponse.status_code == 204
+
+    response = await api_client.post(
+        "/checks",
+        json={},
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["total"] == 4
+    assert data["up"] == 4
+    assert data["down"] == 0
+
+    assert all(result["name"] != "Google" for result in data["results"])
+
+
+async def test_check_no_active_servcies(
+    api_client: httpx.AsyncClient,
+    fake_checker: FakeServiceChecker,
+) -> None:
+    for service_id in range(1, 6):
+        delete_reponse = await api_client.delete(f"/services/{service_id}")
+        assert delete_reponse.status_code == 204
+
+    response = await api_client.post(
+        "/checks",
+        json={},
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["total"] == 0
+    assert data["up"] == 0
+    assert data["down"] == 0
+
+    assert data["results"] == []
