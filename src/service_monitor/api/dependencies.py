@@ -1,10 +1,18 @@
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 import httpx
 from fastapi import Depends, Request
+from sqlalchemy.ext.asyncio import (
+    AsyncSession,
+    async_sessionmaker,
+)
 
 from service_monitor.checker import HttpServiceChecker
-from service_monitor.protocols import ServiceChecker
+from service_monitor.protocols import ServiceChecker, ServiceRepository
+from service_monitor.repositories.services import (
+    SqlAlchemyServiceRepository,
+)
 
 
 def get_http_client(
@@ -29,4 +37,33 @@ def get_checker(
 CheckerDep = Annotated[
     ServiceChecker,
     Depends(get_checker),
+]
+
+
+async def get_db_session(
+    request: Request,
+) -> AsyncIterator[AsyncSession]:
+    session_factory: async_sessionmaker[AsyncSession] = (
+        request.app.state.session_factory
+    )
+
+    async with session_factory() as session:
+        yield session
+
+
+SessionDep = Annotated[
+    AsyncSession,
+    Depends(get_db_session),
+]
+
+
+def get_service_repository(
+    session: SessionDep,
+) -> ServiceRepository:
+    return SqlAlchemyServiceRepository(session)
+
+
+ServiceRepositoryDep = Annotated[
+    ServiceRepository,
+    Depends(get_service_repository),
 ]

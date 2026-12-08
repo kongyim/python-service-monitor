@@ -9,6 +9,9 @@ from service_monitor.api.routers import (
     health,
     services,
 )
+from service_monitor.db.engine import create_db_engine
+from service_monitor.db.session import create_session_factory
+from service_monitor.settings import get_settings
 
 app = FastAPI(
     title="Service Monitor API",
@@ -18,13 +21,22 @@ app = FastAPI(
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    async with httpx.AsyncClient(
-        timeout=5.0,
-        follow_redirects=True,
-    ) as client:
-        app.state.http_client = client
-        yield
+async def lifespan(
+    app: FastAPI,
+) -> AsyncGenerator[None]:
+    engine = create_db_engine(
+        get_settings().database_url,
+    )
+    app.state.session_factory = create_session_factory(engine)
+    try:
+        async with httpx.AsyncClient(
+            timeout=5.0,
+            follow_redirects=True,
+        ) as client:
+            app.state.http_client = client
+            yield
+    finally:
+        await engine.dispose()
 
 
 def create_app() -> FastAPI:

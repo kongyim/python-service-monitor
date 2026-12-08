@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 
@@ -28,3 +29,19 @@ class CheckResult:
     @property
     def status(self) -> ServiceStatus:
         return ServiceStatus.UP if self.is_healthy else ServiceStatus.DOWN
+
+
+@dataclass(frozen=True, slots=True)
+class Service:
+    id: int
+    name: str
+    url: str
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+    def to_config(self) -> ServiceConfig:
+        return ServiceConfig(
+            name=self.name,
+            url=self.url,
+        )
