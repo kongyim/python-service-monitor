@@ -2,13 +2,16 @@ from time import perf_counter
 
 from fastapi import APIRouter
 
-from service_monitor.api.dependencies import CheckerDep
+from service_monitor.api.dependencies import (
+    CheckerDep,
+    ServiceRepositoryDep,
+    SessionDep,
+)
 from service_monitor.api.schemas import (
     CheckRequest,
     CheckResponse,
     CheckResultResponse,
 )
-from service_monitor.config import get_services
 from service_monitor.runner import run_checks
 
 router = APIRouter(
@@ -24,8 +27,12 @@ router = APIRouter(
 async def create_check(
     request: CheckRequest,
     checker: CheckerDep,
+    repository: ServiceRepositoryDep,
+    session: SessionDep,
 ) -> CheckResponse:
-    services = get_services()
+    async with session.begin():
+        stored_services = await repository.get_all(active_only=True)
+    services = [service.to_config() for service in stored_services]
 
     start = perf_counter()
 

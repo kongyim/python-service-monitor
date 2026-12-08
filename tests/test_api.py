@@ -1,15 +1,9 @@
-from collections.abc import AsyncIterator, Iterator
-
 import httpx
 import pytest
-import pytest_asyncio
-from asgi_lifespan import LifespanManager
 from fastapi import FastAPI
 
-from service_monitor.api.app import create_app
 from service_monitor.api.dependencies import get_checker
 from service_monitor.models import CheckResult, ServiceConfig
-from service_monitor.settings import get_settings
 
 
 class FakeServiceChecker:
@@ -70,35 +64,6 @@ def mixed_checker(
     app.dependency_overrides[get_checker] = lambda: checker
 
     return checker
-
-
-@pytest.fixture
-def app(
-    monkeypatch: pytest.MonkeyPatch,
-) -> Iterator[FastAPI]:
-    monkeypatch.setenv(
-        "DATABASE_URL",
-        "postgresql+psycopg://test:test@localhost/test",
-    )
-    try:
-        yield create_app()
-    finally:
-        get_settings.cache_clear()
-
-
-@pytest_asyncio.fixture
-async def api_client(
-    app: FastAPI,
-) -> AsyncIterator[httpx.AsyncClient]:
-    async with LifespanManager(app) as manager:
-        transport = httpx.ASGITransport(
-            app=manager.app,
-        )
-        async with httpx.AsyncClient(
-            transport=transport,
-            base_url="http://testserver",
-        ) as client:
-            yield client
 
 
 async def test_root(

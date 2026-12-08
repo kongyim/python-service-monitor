@@ -1,15 +1,64 @@
+from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    model_validator,
+)
 
 from service_monitor.models import ServiceStatus
+
+ServiceName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=100,
+    ),
+]
+
+
+class ServiceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: ServiceName
+    url: HttpUrl
+
+
+class ServiceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: ServiceName | None = None
+    url: HttpUrl | None = None
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_update(self) -> "ServiceUpdate":
+        if not self.model_fields_set:
+            raise ValueError(
+                "At least one field must be provided",
+            )
+        for field in self.model_fields_set:
+            if getattr(self, field) is None:
+                raise ValueError(
+                    f"{field} cannot be null",
+                )
+        return self
 
 
 class ServiceResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    id: int
     name: str
     url: str
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
 
 
 class CheckRequest(BaseModel):
