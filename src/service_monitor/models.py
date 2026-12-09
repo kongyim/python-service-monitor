@@ -45,3 +45,19 @@ class Service:
             name=self.name,
             url=self.url,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceCheckResult:
+    service_id: int
+    result: CheckResult
+
+
+@dataclass(frozen=True, slots=True)
+class CheckRun:
+    id: int
+    started_at: datetime
+    completed_at: datetime
+    total: int
+    up: int
+    down: int

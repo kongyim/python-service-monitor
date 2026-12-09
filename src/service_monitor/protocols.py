@@ -1,6 +1,13 @@
+from datetime import datetime
 from typing import Protocol
 
-from service_monitor.models import CheckResult, Service, ServiceConfig
+from service_monitor.models import (
+    CheckResult,
+    CheckRun,
+    Service,
+    ServiceCheckResult,
+    ServiceConfig,
+)
 
 
 class ServiceChecker(Protocol):
@@ -38,3 +45,13 @@ class ServiceRepository(Protocol):
         url: str | None = None,
         is_active: bool | None = None,
     ) -> Service | None: ...
+
+
+class CheckRepository(Protocol):
+    async def create_run(
+        self,
+        *,
+        started_at: datetime,
+        completed_at: datetime,
+        results: list[ServiceCheckResult],
+    ) -> CheckRun: ...
