@@ -11,13 +11,7 @@ class FakeServiceRepository:
     ) -> None:
         self._services = {service.id: service for service in (services or [])}
 
-        self._next_id = (
-            max(
-                self._services,
-                default=0,
-            )
-            + 1
-        )
+        self._next_id = max(self._services, default=0) + 1
 
     async def get_all(
         self,

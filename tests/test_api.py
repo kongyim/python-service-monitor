@@ -4,6 +4,9 @@ from fastapi import FastAPI
 
 from service_monitor.api.dependencies import get_checker
 from service_monitor.models import CheckResult, ServiceConfig
+from tests.fakes.check_repository import (
+    FakeCheckRepository,
+)
 
 
 class FakeServiceChecker:
@@ -244,3 +247,121 @@ async def test_check_no_active_servcies(
     assert data["down"] == 0
 
     assert data["results"] == []
+
+
+async def test_check_run_metadata(
+    api_client: httpx.AsyncClient,
+    fake_checker: FakeServiceChecker,
+) -> None:
+    response = await api_client.post("/checks", json={})
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["run_id"] == 1
+    assert "started_at" in data
+    assert "completed_at" in data
+
+
+async def test_check_results_are_persisted(
+    api_client: httpx.AsyncClient,
+    fake_checker: FakeServiceChecker,
+    fake_check_repository: FakeCheckRepository,
+) -> None:
+    response = await api_client.post("/checks", json={})
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(fake_check_repository.runs) == 1
+
+    run = fake_check_repository.runs[0]
+
+    assert run.id == data["run_id"]
+    assert run.total == 5
+    assert run.up == 5
+    assert run.down == 0
+
+    assert run.completed_at >= run.started_at
+
+    results = fake_check_repository.results_by_run[run.id]
+
+    assert len(results) == 5
+
+    assert [item.service_id for item in results] == [1, 2, 3, 4, 5]
+
+    assert all(item.result.is_healthy for item in results)
+
+
+async def test_persist_mixed_results(
+    api_client: httpx.AsyncClient,
+    mixed_checker: MixedServiceChecker,
+    fake_check_repository: FakeCheckRepository,
+) -> None:
+    response = await api_client.post(
+        "/checks",
+        json={},
+    )
+
+    assert response.status_code == 200
+
+    run = fake_check_repository.runs[0]
+
+    assert run.total == 5
+    assert run.up == 2
+    assert run.down == 3
+
+    results = fake_check_repository.results_by_run[run.id]
+
+    actual = {item.service_id: item.result.status_code for item in results}
+
+    assert actual == {
+        1: 200,
+        2: 200,
+        3: 503,
+        4: None,
+        5: None,
+    }
+
+
+async def test_multiple_check_runs(
+    api_client: httpx.AsyncClient,
+    fake_checker: FakeServiceChecker,
+    fake_check_repository: FakeCheckRepository,
+) -> None:
+    first = await api_client.post("/checks", json={})
+
+    second = await api_client.post("/checks", json={})
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+
+    assert len(fake_check_repository.runs) == 2
+
+    assert len(fake_check_repository.results_by_run[1]) == 5
+
+    assert len(fake_check_repository.results_by_run[2]) == 5
+
+
+async def test_persist_active_services_only(
+    api_client: httpx.AsyncClient,
+    fake_checker: FakeServiceChecker,
+    fake_check_repository: FakeCheckRepository,
+) -> None:
+    delete_response = await api_client.delete("/services/1")
+
+    assert delete_response.status_code == 204
+
+    response = await api_client.post("/checks", json={})
+
+    assert response.status_code == 200
+
+    run = fake_check_repository.runs[0]
+
+    assert run.total == 4
+
+    results = fake_check_repository.results_by_run[run.id]
+
+    assert {item.service_id for item in results} == {2, 3, 4, 5}

@@ -11,12 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from service_monitor.api.app import create_app
 from service_monitor.api.dependencies import (
+    get_check_repository,
     get_db_session,
     get_service_repository,
 )
 from service_monitor.config import get_services
 from service_monitor.models import Service, ServiceConfig
 from service_monitor.settings import get_settings
+from tests.fakes.check_repository import (
+    FakeCheckRepository,
+)
 from tests.fakes.service_repository import FakeServiceRepository
 
 
@@ -77,6 +81,7 @@ def mock_session() -> MagicMock:
 def app(
     monkeypatch: pytest.MonkeyPatch,
     fake_repository: FakeServiceRepository,
+    fake_check_repository: FakeCheckRepository,
     mock_session: MagicMock,
 ) -> Iterator[FastAPI]:
     monkeypatch.setenv(
@@ -87,6 +92,10 @@ def app(
     application = create_app()
 
     application.dependency_overrides[get_service_repository] = lambda: fake_repository
+
+    application.dependency_overrides[get_check_repository] = lambda: (
+        fake_check_repository
+    )
 
     application.dependency_overrides[get_db_session] = lambda: mock_session
 
@@ -108,3 +117,8 @@ async def api_client(
             base_url="http://testserver",
         ) as client:
             yield client
+
+
+@pytest.fixture
+def fake_check_repository() -> FakeCheckRepository:
+    return FakeCheckRepository()

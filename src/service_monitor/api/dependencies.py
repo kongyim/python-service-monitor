@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from service_monitor.checker import HttpServiceChecker
-from service_monitor.protocols import ServiceChecker, ServiceRepository
+from service_monitor.protocols import (
+    CheckRepository,
+    ServiceChecker,
+    ServiceRepository,
+)
+from service_monitor.repositories.checks import (
+    SqlAlchemyCheckRepository,
+)
 from service_monitor.repositories.services import (
     SqlAlchemyServiceRepository,
 )
@@ -66,4 +73,16 @@ def get_service_repository(
 ServiceRepositoryDep = Annotated[
     ServiceRepository,
     Depends(get_service_repository),
+]
+
+
+def get_check_repository(
+    session: SessionDep,
+) -> CheckRepository:
+    return SqlAlchemyCheckRepository(session)
+
+
+CheckRespositoryDep = Annotated[
+    CheckRepository,
+    Depends(get_check_repository),
 ]

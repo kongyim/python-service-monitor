@@ -83,6 +83,9 @@ class CheckResultResponse(BaseModel):
 
 
 class CheckResponse(BaseModel):
+    run_id: int
+    started_at: datetime
+    completed_at: datetime
     total: int
     up: int
     down: int
