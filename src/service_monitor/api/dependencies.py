@@ -82,7 +82,7 @@ def get_check_repository(
     return SqlAlchemyCheckRepository(session)
 
 
-CheckRespositoryDep = Annotated[
+CheckRepositoryDep = Annotated[
     CheckRepository,
     Depends(get_check_repository),
 ]

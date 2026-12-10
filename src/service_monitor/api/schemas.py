@@ -91,3 +91,21 @@ class CheckResponse(BaseModel):
     down: int
     execution_time: float
     results: list[CheckResultResponse]
+
+
+class CheckRunResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    started_at: datetime
+    completed_at: datetime
+    total: int
+    up: int
+    down: int
+
+
+class PageResponse[T](BaseModel):
+    items: list[T]
+    total: int
+    offset: int
+    limit: int

@@ -2,6 +2,7 @@ from datetime import datetime
 
 from service_monitor.models import (
     CheckRun,
+    Page,
     ServiceCheckResult,
 )
 
@@ -44,3 +45,27 @@ class FakeCheckRepository:
         self._next_id += 1
 
         return run
+
+    async def get_runs(
+        self,
+        *,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> Page[CheckRun]:
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
+        if limit < 1:
+            raise ValueError("limit must be at least 1")
+
+        ordered_runs = sorted(
+            self.runs,
+            key=lambda run: run.id,
+            reverse=True,
+        )
+
+        return Page(
+            items=ordered_runs[offset : offset + limit],
+            total=len(ordered_runs),
+            offset=offset,
+            limit=limit,
+        )

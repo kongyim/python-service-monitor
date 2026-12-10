@@ -1,11 +1,12 @@
 from datetime import UTC, datetime
 from time import perf_counter
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from service_monitor.api.dependencies import (
     CheckerDep,
-    CheckRespositoryDep,
+    CheckRepositoryDep,
     ServiceRepositoryDep,
     SessionDep,
 )
@@ -13,6 +14,8 @@ from service_monitor.api.schemas import (
     CheckRequest,
     CheckResponse,
     CheckResultResponse,
+    CheckRunResponse,
+    PageResponse,
 )
 from service_monitor.models import ServiceCheckResult
 from service_monitor.runner import run_checks
@@ -31,7 +34,7 @@ async def create_check(
     request: CheckRequest,
     checker: CheckerDep,
     repository: ServiceRepositoryDep,
-    check_repository: CheckRespositoryDep,
+    check_repository: CheckRepositoryDep,
     session: SessionDep,
 ) -> CheckResponse:
     async with session.begin():
@@ -75,3 +78,32 @@ async def create_check(
         execution_time=round(elapsed, 3),
         results=[CheckResultResponse.model_validate(result) for result in results],
     )
+
+
+@router.get(
+    "",
+    response_model=PageResponse[CheckRunResponse],
+)
+async def list_check_runs(
+    repository: CheckRepositoryDep,
+    session: SessionDep,
+    offset: Annotated[
+        int,
+        Query(ge=0),
+    ] = 0,
+    limit: Annotated[
+        int,
+        Query(ge=1, le=100),
+    ] = 20,
+) -> PageResponse[CheckRunResponse]:
+    async with session.begin():
+        page = await repository.get_runs(
+            offset=offset,
+            limit=limit,
+        )
+        return PageResponse[CheckRunResponse](
+            items=[CheckRunResponse.model_validate(run) for run in page.items],
+            total=page.total,
+            offset=page.offset,
+            limit=page.limit,
+        )

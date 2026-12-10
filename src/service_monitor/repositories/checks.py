@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from service_monitor.db.models import (
@@ -8,6 +9,7 @@ from service_monitor.db.models import (
 )
 from service_monitor.models import (
     CheckRun,
+    Page,
     ServiceCheckResult,
 )
 
@@ -66,3 +68,33 @@ class SqlAlchemyCheckRepository:
         await self._session.flush()
 
         return self._to_domain(run)
+
+    async def get_runs(
+        self,
+        *,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> Page[CheckRun]:
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
+        if limit < 1:
+            raise ValueError("limit must be at least 1")
+        count_statement = select(func.count()).select_from(CheckRunORM)
+        total = await self._session.scalar(count_statement)
+
+        statement = (
+            select(CheckRunORM)
+            .order_by(CheckRunORM.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await self._session.scalars(statement)
+
+        items = [self._to_domain(run) for run in result.all()]
+
+        return Page(
+            items=items,
+            total=total or 0,
+            offset=offset,
+            limit=limit,
+        )
