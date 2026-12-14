@@ -26,6 +26,7 @@ async def lifespan(
 ) -> AsyncGenerator[None]:
     engine = create_db_engine(
         get_settings().database_url,
+        echo=True,
     )
     app.state.session_factory = create_session_factory(engine)
     try:

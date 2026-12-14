@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from time import perf_counter
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Path, Query
 
 from service_monitor.api.dependencies import (
     CheckerDep,
@@ -14,7 +14,9 @@ from service_monitor.api.schemas import (
     CheckRequest,
     CheckResponse,
     CheckResultResponse,
+    CheckRunDetailResponse,
     CheckRunResponse,
+    HistoricalCheckResultResponse,
     PageResponse,
 )
 from service_monitor.models import ServiceCheckResult
@@ -107,3 +109,32 @@ async def list_check_runs(
             offset=page.offset,
             limit=page.limit,
         )
+
+
+@router.get(
+    "/{run_id}",
+    response_model=CheckRunDetailResponse,
+)
+async def get_check_run(
+    run_id: Annotated[int, Path(ge=1)],
+    repository: CheckRepositoryDep,
+    session: SessionDep,
+) -> CheckRunDetailResponse:
+    async with session.begin():
+        detail = await repository.get_run_by_id(run_id)
+
+    if detail is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Check run not found",
+        )
+
+    summary = CheckRunResponse.model_validate(detail.run)
+
+    return CheckRunDetailResponse(
+        **summary.model_dump(),
+        results=[
+            HistoricalCheckResultResponse.model_validate(result)
+            for result in detail.results
+        ],
+    )

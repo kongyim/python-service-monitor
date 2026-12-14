@@ -2,6 +2,7 @@ from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from service_monitor.db.models import (
     CheckResultORM,
@@ -9,6 +10,8 @@ from service_monitor.db.models import (
 )
 from service_monitor.models import (
     CheckRun,
+    CheckRunDetail,
+    HistoricalCheckResult,
     Page,
     ServiceCheckResult,
 )
@@ -97,4 +100,48 @@ class SqlAlchemyCheckRepository:
             total=total or 0,
             offset=offset,
             limit=limit,
+        )
+
+    @staticmethod
+    def _to_result_domain(
+        record: CheckResultORM,
+    ) -> HistoricalCheckResult:
+
+        return HistoricalCheckResult(
+            id=record.id,
+            service_id=record.service_id,
+            service_name=record.service.name,
+            service_url=record.service.url,
+            status_code=record.status_code,
+            response_time=record.response_time,
+            error=record.error,
+            checked_at=record.checked_at,
+        )
+
+    async def get_run_by_id(
+        self,
+        run_id: int,
+    ) -> CheckRunDetail | None:
+        statement = (
+            select(CheckRunORM)
+            .where(CheckRunORM.id == run_id)
+            .options(
+                selectinload(CheckRunORM.results).joinedload(CheckResultORM.service)
+            )
+        )
+        result = await self._session.scalars(statement)
+
+        run = result.one_or_none()
+
+        if run is None:
+            return None
+
+        ordered_results = sorted(
+            run.results,
+            key=lambda record: record.id,
+        )
+
+        return CheckRunDetail(
+            run=self._to_domain(run),
+            results=[self._to_result_domain(record) for record in ordered_results],
         )

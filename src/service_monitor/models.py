@@ -69,3 +69,29 @@ class Page[T]:
     total: int
     offset: int
     limit: int
+
+
+@dataclass(frozen=True, slots=True)
+class HistoricalCheckResult:
+    id: int
+    service_id: int
+    service_name: str
+    service_url: str
+    status_code: int | None
+    response_time: float
+    error: str | None
+    checked_at: datetime
+
+    @property
+    def is_healthy(self) -> bool:
+        return self.status_code is not None and 200 <= self.status_code < 300
+
+    @property
+    def status(self) -> ServiceStatus:
+        return ServiceStatus.UP if self.is_healthy else ServiceStatus.DOWN
+
+
+@dataclass(frozen=True, slots=True)
+class CheckRunDetail:
+    run: CheckRun
+    results: list[HistoricalCheckResult]

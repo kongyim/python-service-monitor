@@ -2,6 +2,8 @@ from datetime import datetime
 
 from service_monitor.models import (
     CheckRun,
+    CheckRunDetail,
+    HistoricalCheckResult,
     Page,
     ServiceCheckResult,
 )
@@ -17,6 +19,13 @@ class FakeCheckRepository:
         ] = {}
 
         self._next_id = 1
+
+        self._next_result_id = 1
+
+        self.historical_results_by_run: dict[
+            int,
+            list[HistoricalCheckResult],
+        ] = {}
 
     async def create_run(
         self,
@@ -44,6 +53,28 @@ class FakeCheckRepository:
 
         self._next_id += 1
 
+        self.results_by_run[run.id] = list(results)
+
+        historical_results: list[HistoricalCheckResult] = []
+
+        for item in results:
+            historical_results.append(
+                HistoricalCheckResult(
+                    id=self._next_result_id,
+                    service_id=item.service_id,
+                    service_name=item.result.name,
+                    service_url=item.result.url,
+                    status_code=item.result.status_code,
+                    response_time=item.result.response_time,
+                    error=item.result.error,
+                    checked_at=completed_at,
+                )
+            )
+
+            self._next_result_id += 1
+
+        self.historical_results_by_run[run.id] = historical_results
+
         return run
 
     async def get_runs(
@@ -68,4 +99,21 @@ class FakeCheckRepository:
             total=len(ordered_runs),
             offset=offset,
             limit=limit,
+        )
+
+    async def get_run_by_id(
+        self,
+        run_id: int,
+    ) -> CheckRunDetail | None:
+        run = next(
+            (item for item in self.runs if item.id == run_id),
+            None,
+        )
+
+        if run is None:
+            return None
+
+        return CheckRunDetail(
+            run=run,
+            results=list(self.historical_results_by_run[run_id]),
         )

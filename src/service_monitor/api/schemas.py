@@ -109,3 +109,22 @@ class PageResponse[T](BaseModel):
     total: int
     offset: int
     limit: int
+
+
+class HistoricalCheckResultResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    service_id: int
+    service_name: str
+    service_url: str
+    status: ServiceStatus
+    status_code: int | None
+    response_time: float
+    error: str | None
+    checked_at: datetime
+    is_healthy: bool
+
+
+class CheckRunDetailResponse(CheckRunResponse):
+    results: list[HistoricalCheckResultResponse]

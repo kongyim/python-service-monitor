@@ -4,6 +4,7 @@ from typing import Protocol
 from service_monitor.models import (
     CheckResult,
     CheckRun,
+    CheckRunDetail,
     Page,
     Service,
     ServiceCheckResult,
@@ -63,3 +64,8 @@ class CheckRepository(Protocol):
         offset: int = 0,
         limit: int = 20,
     ) -> Page[CheckRun]: ...
+
+    async def get_run_by_id(
+        self,
+        run_id: int,
+    ) -> CheckRunDetail | None: ...
