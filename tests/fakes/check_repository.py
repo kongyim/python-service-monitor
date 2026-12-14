@@ -1,4 +1,5 @@
 from datetime import datetime
+from statistics import mean
 
 from service_monitor.models import (
     CheckHistoryFilter,
@@ -7,6 +8,7 @@ from service_monitor.models import (
     HistoricalCheckResult,
     Page,
     ServiceCheckResult,
+    ServiceStats,
 )
 
 
@@ -166,4 +168,61 @@ class FakeCheckRepository:
             total=len(records),
             offset=offset,
             limit=limit,
+        )
+
+    async def get_service_stats(
+        self,
+        service_id: int,
+        *,
+        start_at: datetime | None = None,
+        end_at: datetime | None = None,
+    ) -> ServiceStats:
+        filters = CheckHistoryFilter(
+            start_at=start_at,
+            end_at=end_at,
+        )
+
+        records = [
+            record
+            for results in self.historical_results_by_run.values()
+            for record in results
+            if record.service_id == service_id
+        ]
+
+        if filters.start_at is not None:
+            records = [
+                record for record in records if record.checked_at >= filters.start_at
+            ]
+
+        if filters.end_at is not None:
+            records = [
+                record for record in records if record.checked_at < filters.end_at
+            ]
+
+        durations = [record.response_time for record in records]
+
+        healthy_durations = [
+            record.response_time for record in records if record.is_healthy
+        ]
+
+        total = len(records)
+        up = len(healthy_durations)
+
+        return ServiceStats(
+            service_id=service_id,
+            total_checks=total,
+            up=up,
+            down=total - up,
+            avg_response_time=(mean(durations) if durations else None),
+            min_response_time=min(
+                durations,
+                default=None,
+            ),
+            max_response_time=max(
+                durations,
+                default=None,
+            ),
+            avg_healthy_response_time=(
+                mean(healthy_durations) if healthy_durations else None
+            ),
         )

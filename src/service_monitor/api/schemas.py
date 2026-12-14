@@ -160,3 +160,35 @@ class CheckHistoryQuery(BaseModel):
             raise ValueError("start_at must be earlier than end_at")
 
         return self
+
+
+class ServiceStatsQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start_at: AwareDatetime | None = None
+    end_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def validate_date_range(self) -> "ServiceStatsQuery":
+        if (
+            self.start_at is not None
+            and self.end_at is not None
+            and self.start_at >= self.end_at
+        ):
+            raise ValueError("start_at must be earlier than end_at")
+
+        return self
+
+
+class ServiceStatsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    service_id: int
+    total_checks: int
+    up: int
+    down: int
+    success_rate: float | None
+    avg_response_time: float | None
+    min_response_time: float | None
+    max_response_time: float | None
+    avg_healthy_response_time: float | None

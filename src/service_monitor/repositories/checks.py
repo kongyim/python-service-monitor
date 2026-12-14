@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.sql.elements import ColumnElement
@@ -16,6 +16,7 @@ from service_monitor.models import (
     HistoricalCheckResult,
     Page,
     ServiceCheckResult,
+    ServiceStats,
     ServiceStatus,
 )
 
@@ -159,12 +160,7 @@ class SqlAlchemyCheckRepository:
         ]
 
         if filters.status == ServiceStatus.UP:
-            conditions.append(
-                and_(
-                    CheckResultORM.status_code >= 200,
-                    CheckResultORM.status_code < 300,
-                )
-            )
+            conditions.append(SqlAlchemyCheckRepository._healthy_condition())
 
         elif filters.status == ServiceStatus.DOWN:
             conditions.append(
@@ -227,4 +223,74 @@ class SqlAlchemyCheckRepository:
             total=total or 0,
             offset=offset,
             limit=limit,
+        )
+
+    @staticmethod
+    def _healthy_condition() -> ColumnElement[bool]:
+        return and_(
+            CheckResultORM.status_code >= 200,
+            CheckResultORM.status_code < 300,
+        )
+
+    async def get_service_stats(
+        self,
+        service_id: int,
+        *,
+        start_at: datetime | None = None,
+        end_at: datetime | None = None,
+    ) -> ServiceStats:
+        filters = CheckHistoryFilter(
+            start_at=start_at,
+            end_at=end_at,
+        )
+
+        conditions = self._build_history_conditions(
+            service_id,
+            filters,
+        )
+
+        healthy_condition = self._healthy_condition()
+
+        statement = (
+            select(
+                func.count().label("total_checks"),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (healthy_condition, 1),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ).label("up"),
+                func.avg(CheckResultORM.response_time).label("avg_response_time"),
+                func.min(CheckResultORM.response_time).label("min_response_time"),
+                func.max(CheckResultORM.response_time).label("max_response_time"),
+                func.avg(
+                    case(
+                        (
+                            healthy_condition,
+                            CheckResultORM.response_time,
+                        ),
+                        else_=None,
+                    )
+                ).label("avg_healthy_response_time"),
+            )
+            .select_from(CheckResultORM)
+            .where(*conditions)
+        )
+
+        result = await self._session.execute(statement)
+
+        row = result.one()
+
+        return ServiceStats(
+            service_id=service_id,
+            total_checks=row.total_checks,
+            up=row.up,
+            down=row.total_checks - row.up,
+            avg_response_time=row.avg_response_time,
+            min_response_time=row.min_response_time,
+            max_response_time=row.max_response_time,
+            avg_healthy_response_time=(row.avg_healthy_response_time),
         )

@@ -116,3 +116,22 @@ class CheckHistoryFilter:
             and self.start_at >= self.end_at
         ):
             raise ValueError("start_at must be earlier than end_at")
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceStats:
+    service_id: int
+    total_checks: int
+    up: int
+    down: int
+    avg_response_time: float | None
+    min_response_time: float | None
+    max_response_time: float | None
+    avg_healthy_response_time: float | None
+
+    @property
+    def success_rate(self) -> float | None:
+        if self.total_checks == 0:
+            return None
+
+        return self.up / self.total_checks * 100

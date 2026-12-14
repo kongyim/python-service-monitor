@@ -11,6 +11,7 @@ from service_monitor.models import (
     Service,
     ServiceCheckResult,
     ServiceConfig,
+    ServiceStats,
 )
 
 
@@ -80,3 +81,11 @@ class CheckRepository(Protocol):
         offset: int = 0,
         limit: int = 20,
     ) -> Page[HistoricalCheckResult]: ...
+
+    async def get_service_stats(
+        self,
+        service_id: int,
+        *,
+        start_at: datetime | None = None,
+        end_at: datetime | None = None,
+    ) -> ServiceStats: ...

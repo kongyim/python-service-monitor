@@ -14,6 +14,8 @@ from service_monitor.api.schemas import (
     PageResponse,
     ServiceCreate,
     ServiceResponse,
+    ServiceStatsQuery,
+    ServiceStatsResponse,
     ServiceUpdate,
 )
 from service_monitor.db.errors import (
@@ -207,3 +209,32 @@ async def get_service_check_history(
         offset=page.offset,
         limit=page.limit,
     )
+
+
+@router.get(
+    "/{service_id}/stats",
+    response_model=ServiceStatsResponse,
+)
+async def get_service_stats(
+    service_id: Annotated[int, Path(ge=1)],
+    query: Annotated[ServiceStatsQuery, Query()],
+    repository: ServiceRepositoryDep,
+    check_repository: CheckRepositoryDep,
+    session: SessionDep,
+) -> ServiceStatsResponse:
+    async with session.begin():
+        service = await repository.get_by_id(service_id)
+
+        if service is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Service not found",
+            )
+
+        stats = await check_repository.get_service_stats(
+            service_id,
+            start_at=query.start_at,
+            end_at=query.end_at,
+        )
+
+    return ServiceStatsResponse.model_validate(stats)
