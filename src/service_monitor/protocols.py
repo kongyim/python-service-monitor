@@ -2,9 +2,11 @@ from datetime import datetime
 from typing import Protocol
 
 from service_monitor.models import (
+    CheckHistoryFilter,
     CheckResult,
     CheckRun,
     CheckRunDetail,
+    HistoricalCheckResult,
     Page,
     Service,
     ServiceCheckResult,
@@ -69,3 +71,12 @@ class CheckRepository(Protocol):
         self,
         run_id: int,
     ) -> CheckRunDetail | None: ...
+
+    async def get_service_checks(
+        self,
+        service_id: int,
+        *,
+        filters: CheckHistoryFilter,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> Page[HistoricalCheckResult]: ...

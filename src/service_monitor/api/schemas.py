@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Annotated
 
 from pydantic import (
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -128,3 +129,34 @@ class HistoricalCheckResultResponse(BaseModel):
 
 class CheckRunDetailResponse(CheckRunResponse):
     results: list[HistoricalCheckResultResponse]
+
+
+class CheckHistoryQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    offset: Annotated[
+        int,
+        Field(ge=0),
+    ] = 0
+
+    limit: Annotated[
+        int,
+        Field(ge=1, le=100),
+    ] = 20
+
+    status: ServiceStatus | None = None
+
+    start_at: AwareDatetime | None = None
+
+    end_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def validate_date_range(self) -> "CheckHistoryQuery":
+        if (
+            self.start_at is not None
+            and self.end_at is not None
+            and self.start_at >= self.end_at
+        ):
+            raise ValueError("start_at must be earlier than end_at")
+
+        return self

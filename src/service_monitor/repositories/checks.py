@@ -1,19 +1,22 @@
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.sql.elements import ColumnElement
 
 from service_monitor.db.models import (
     CheckResultORM,
     CheckRunORM,
 )
 from service_monitor.models import (
+    CheckHistoryFilter,
     CheckRun,
     CheckRunDetail,
     HistoricalCheckResult,
     Page,
     ServiceCheckResult,
+    ServiceStatus,
 )
 
 
@@ -144,4 +147,84 @@ class SqlAlchemyCheckRepository:
         return CheckRunDetail(
             run=self._to_domain(run),
             results=[self._to_result_domain(record) for record in ordered_results],
+        )
+
+    @staticmethod
+    def _build_history_conditions(
+        service_id: int,
+        filters: CheckHistoryFilter,
+    ) -> list[ColumnElement[bool]]:
+        conditions: list[ColumnElement[bool]] = [
+            CheckResultORM.service_id == service_id
+        ]
+
+        if filters.status == ServiceStatus.UP:
+            conditions.append(
+                and_(
+                    CheckResultORM.status_code >= 200,
+                    CheckResultORM.status_code < 300,
+                )
+            )
+
+        elif filters.status == ServiceStatus.DOWN:
+            conditions.append(
+                or_(
+                    CheckResultORM.status_code.is_(None),
+                    CheckResultORM.status_code < 200,
+                    CheckResultORM.status_code >= 300,
+                )
+            )
+
+        if filters.start_at is not None:
+            conditions.append(CheckResultORM.checked_at >= filters.start_at)
+
+        if filters.end_at is not None:
+            conditions.append(CheckResultORM.checked_at < filters.end_at)
+
+        return conditions
+
+    async def get_service_checks(
+        self,
+        service_id: int,
+        *,
+        filters: CheckHistoryFilter,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> Page[HistoricalCheckResult]:
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
+
+        if limit < 1:
+            raise ValueError("limit must be at least 1")
+
+        conditions = self._build_history_conditions(
+            service_id,
+            filters,
+        )
+
+        count_statement = (
+            select(func.count()).select_from(CheckResultORM).where(*conditions)
+        )
+
+        total = await self._session.scalar(count_statement)
+
+        statement = (
+            select(CheckResultORM)
+            .options(joinedload(CheckResultORM.service))
+            .where(*conditions)
+            .order_by(
+                CheckResultORM.checked_at.desc(),
+                CheckResultORM.id.desc(),
+            )
+            .offset(offset)
+            .limit(limit)
+        )
+
+        result = await self._session.scalars(statement)
+
+        return Page(
+            items=[self._to_result_domain(record) for record in result.all()],
+            total=total or 0,
+            offset=offset,
+            limit=limit,
         )

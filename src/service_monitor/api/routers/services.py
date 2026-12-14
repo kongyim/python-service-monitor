@@ -1,11 +1,17 @@
-from fastapi import APIRouter, HTTPException, status
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Path, Query, status
 from sqlalchemy.exc import IntegrityError
 
 from service_monitor.api.dependencies import (
+    CheckRepositoryDep,
     ServiceRepositoryDep,
     SessionDep,
 )
 from service_monitor.api.schemas import (
+    CheckHistoryQuery,
+    HistoricalCheckResultResponse,
+    PageResponse,
     ServiceCreate,
     ServiceResponse,
     ServiceUpdate,
@@ -13,6 +19,7 @@ from service_monitor.api.schemas import (
 from service_monitor.db.errors import (
     is_duplicate_service_name,
 )
+from service_monitor.models import CheckHistoryFilter
 
 router = APIRouter(
     prefix="/services",
@@ -156,3 +163,47 @@ async def reactivate_service(
             )
 
     return ServiceResponse.model_validate(service)
+
+
+@router.get(
+    "/{service_id}/checks",
+    response_model=PageResponse[HistoricalCheckResultResponse],
+)
+async def get_service_check_history(
+    service_id: Annotated[int, Path(ge=1)],
+    query: Annotated[CheckHistoryQuery, Query()],
+    repository: ServiceRepositoryDep,
+    check_repository: CheckRepositoryDep,
+    session: SessionDep,
+) -> PageResponse[HistoricalCheckResultResponse]:
+    filters = CheckHistoryFilter(
+        status=query.status,
+        start_at=query.start_at,
+        end_at=query.end_at,
+    )
+
+    async with session.begin():
+        service = await repository.get_by_id(service_id)
+
+        if service is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Service not found",
+            )
+
+        page = await check_repository.get_service_checks(
+            service_id,
+            filters=filters,
+            offset=query.offset,
+            limit=query.limit,
+        )
+
+    return PageResponse[HistoricalCheckResultResponse](
+        items=[
+            HistoricalCheckResultResponse.model_validate(result)
+            for result in page.items
+        ],
+        total=page.total,
+        offset=page.offset,
+        limit=page.limit,
+    )

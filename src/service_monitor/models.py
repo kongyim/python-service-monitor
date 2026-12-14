@@ -95,3 +95,24 @@ class HistoricalCheckResult:
 class CheckRunDetail:
     run: CheckRun
     results: list[HistoricalCheckResult]
+
+
+@dataclass(frozen=True, slots=True)
+class CheckHistoryFilter:
+    status: ServiceStatus | None = None
+    start_at: datetime | None = None
+    end_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        for value in (self.start_at, self.end_at):
+            if value is not None and (
+                value.tzinfo is None or value.utcoffset() is None
+            ):
+                raise ValueError("Date filters must include a timezone")
+
+        if (
+            self.start_at is not None
+            and self.end_at is not None
+            and self.start_at >= self.end_at
+        ):
+            raise ValueError("start_at must be earlier than end_at")

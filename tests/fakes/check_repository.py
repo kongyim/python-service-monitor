@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from service_monitor.models import (
+    CheckHistoryFilter,
     CheckRun,
     CheckRunDetail,
     HistoricalCheckResult,
@@ -116,4 +117,53 @@ class FakeCheckRepository:
         return CheckRunDetail(
             run=run,
             results=list(self.historical_results_by_run[run_id]),
+        )
+
+    async def get_service_checks(
+        self,
+        service_id: int,
+        *,
+        filters: CheckHistoryFilter,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> Page[HistoricalCheckResult]:
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
+
+        if limit < 1:
+            raise ValueError("limit must be at least 1")
+
+        records = [
+            record
+            for results in self.historical_results_by_run.values()
+            for record in results
+            if record.service_id == service_id
+        ]
+
+        if filters.status is not None:
+            records = [record for record in records if record.status == filters.status]
+
+        if filters.start_at is not None:
+            records = [
+                record for record in records if record.checked_at >= filters.start_at
+            ]
+
+        if filters.end_at is not None:
+            records = [
+                record for record in records if record.checked_at < filters.end_at
+            ]
+
+        records.sort(
+            key=lambda record: (
+                record.checked_at,
+                record.id,
+            ),
+            reverse=True,
+        )
+
+        return Page(
+            items=records[offset : offset + limit],
+            total=len(records),
+            offset=offset,
+            limit=limit,
         )
