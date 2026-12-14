@@ -5,6 +5,9 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path, Query
 
 from service_monitor.api.dependencies import (
+    MonitoringServiceDep,
+)
+from service_monitor.api.dependencies import (
     CheckerDep,
     CheckRepositoryDep,
     ServiceRepositoryDep,
@@ -136,5 +139,36 @@ async def get_check_run(
         results=[
             HistoricalCheckResultResponse.model_validate(result)
             for result in detail.results
+        ],
+    )
+
+
+@router.post(
+    "",
+    response_model=CheckResponse,
+)
+async def check_services(
+    request: CheckRequest,
+    monitoring_service: MonitoringServiceDep,
+) -> CheckResponse:
+    execution = await monitoring_service.run(
+        max_concurrency=request.max_concurrency,
+    )
+
+    run = execution.run
+
+    return CheckResponse(
+        run_id=run.id,
+        started_at=run.started_at,
+        completed_at=run.completed_at,
+        total=run.total,
+        up=run.up,
+        down=run.down,
+        execution_time=round(
+            execution.execution_time,
+            3,
+        ),
+        results=[
+            CheckResultResponse.model_validate(result) for result in execution.results
         ],
     )

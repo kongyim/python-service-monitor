@@ -7,7 +7,9 @@ from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
 )
-
+from service_monitor.application.monitoring import (
+    MonitoringService,
+)
 from service_monitor.checker import HttpServiceChecker
 from service_monitor.protocols import (
     CheckRepository,
@@ -85,4 +87,24 @@ def get_check_repository(
 CheckRepositoryDep = Annotated[
     CheckRepository,
     Depends(get_check_repository),
+]
+
+
+def get_monitoring_service(
+    checker: CheckerDep,
+    service_repository: ServiceRepositoryDep,
+    check_repository: CheckRepositoryDep,
+    session: SessionDep,
+) -> MonitoringService:
+    return MonitoringService(
+        checker=checker,
+        service_repository=service_repository,
+        check_repository=check_repository,
+        session=session,
+    )
+
+
+MonitoringServiceDep = Annotated[
+    MonitoringService,
+    Depends(get_monitoring_service),
 ]

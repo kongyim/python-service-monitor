@@ -1,0 +1,82 @@
+from datetime import UTC, datetime
+from time import perf_counter
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from service_monitor.models import (
+    MonitoringExecution,
+    ServiceCheckResult,
+)
+from service_monitor.protocols import (
+    CheckRepository,
+    ServiceChecker,
+    ServiceRepository,
+)
+from service_monitor.runner import run_checks
+
+
+class MonitoringService:
+    def __init__(
+        self,
+        checker: ServiceChecker,
+        service_repository: ServiceRepository,
+        check_repository: CheckRepository,
+        session: AsyncSession,
+    ) -> None:
+        self._checker = checker
+        self._service_repository = service_repository
+        self._check_repository = check_repository
+        self._session = session
+
+    async def run(
+        self,
+        *,
+        max_concurrency: int = 5,
+    ) -> MonitoringExecution:
+        if max_concurrency < 1:
+            raise ValueError("max_concurrency must be at least 1")
+
+        async with self._session.begin():
+            services = await self._service_repository.get_all(
+                active_only=True,
+            )
+
+        configs = [service.to_config() for service in services]
+
+        started_at = datetime.now(UTC)
+        start_time = perf_counter()
+
+        results = await run_checks(
+            self._checker,
+            configs,
+            max_concurrency=max_concurrency,
+        )
+
+        execution_time = perf_counter() - start_time
+
+        completed_at = datetime.now(UTC)
+
+        service_results = [
+            ServiceCheckResult(
+                service_id=service.id,
+                result=result,
+            )
+            for service, result in zip(
+                services,
+                results,
+                strict=True,
+            )
+        ]
+
+        async with self._session.begin():
+            run = await self._check_repository.create_run(
+                started_at=started_at,
+                completed_at=completed_at,
+                results=service_results,
+            )
+
+        return MonitoringExecution(
+            run=run,
+            results=results,
+            execution_time=execution_time,
+        )

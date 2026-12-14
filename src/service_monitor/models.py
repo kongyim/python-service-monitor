@@ -135,3 +135,10 @@ class ServiceStats:
             return None
 
         return self.up / self.total_checks * 100
+
+
+@dataclass(frozen=True, slots=True)
+class MonitoringExecution:
+    run: CheckRun
+    results: list[CheckResult]
+    execution_time: float
