@@ -1,6 +1,10 @@
 from functools import lru_cache
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
+from pydantic_settings import (
+    BaseSettings,
+    SettingsConfigDict,
+)
 
 
 class Settings(BaseSettings):
@@ -9,9 +13,23 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
-    database_url: str = ""
+
+    database_url: str
+
+    monitoring_enabled: bool = False
+
+    monitoring_interval_seconds: float = Field(
+        default=60.0,
+        gt=0,
+    )
+
+    monitoring_max_concurrency: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+    )
 
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    return Settings()
+    return Settings()  # pyright: ignore[reportCallIssue]
