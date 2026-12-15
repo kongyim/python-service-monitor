@@ -39,7 +39,7 @@ def migrated_database(
 
         try:
             config = Config("alembic.ini")
-
+            config.attributes["configure_logging"] = False
             command.upgrade(config, "head")
         finally:
             get_settings.cache_clear()

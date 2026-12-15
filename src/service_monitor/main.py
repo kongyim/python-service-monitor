@@ -1,14 +1,19 @@
 import argparse
 import asyncio
+import logging
 from time import perf_counter
 
 import httpx
 
 from service_monitor.checker import HttpServiceChecker, MockServiceChecker
 from service_monitor.config import get_services
+from service_monitor.logging_config import configure_logging
 from service_monitor.models import ServiceConfig
 from service_monitor.report import print_service_table, print_summary
 from service_monitor.runner import run_checks
+from service_monitor.settings import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 async def async_main(max_concurrency: int = 5) -> None:
@@ -76,10 +81,19 @@ def main() -> None:
     if args.concurrency < 1:
         parser.error("--concurrency must be at least 1")
 
+    configure_logging(
+        get_settings(),
+        stream="stderr",
+    )
+
+    logger.info("CLI monitoring started")
+
     if args.benchmark:
         asyncio.run(async_main_mock())
     else:
         asyncio.run(async_main(args.concurrency))
+
+    logger.info("CLI monitoring completed")
 
 
 if __name__ == "__main__":

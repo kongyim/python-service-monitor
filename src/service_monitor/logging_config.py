@@ -1,11 +1,13 @@
 from logging.config import dictConfig
-from typing import Any
+from typing import Any, Literal
 
 from service_monitor.settings import Settings
 
 
 def build_logging_config(
     settings: Settings,
+    *,
+    stream: Literal["stdout", "stderr"] = "stdout",
 ) -> dict[str, Any]:
     return {
         "version": 1,
@@ -20,7 +22,7 @@ def build_logging_config(
             "console": {
                 "class": "logging.StreamHandler",
                 "formatter": "standard",
-                "stream": "ext://sys.stdout",
+                "stream": f"ext://sys.{stream}",
             },
         },
         "loggers": {
@@ -72,6 +74,13 @@ def build_logging_config(
     }
 
 
-def configure_logging(settings: Settings) -> None:
-    config = build_logging_config(settings)
+def configure_logging(
+    settings: Settings,
+    *,
+    stream: Literal["stdout", "stderr"] = "stdout",
+) -> None:
+    config = build_logging_config(
+        settings,
+        stream=stream,
+    )
     dictConfig(config)
