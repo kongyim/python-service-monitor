@@ -1,9 +1,16 @@
 import sys
-from unittest.mock import AsyncMock, patch
+from collections.abc import Iterator
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from service_monitor.main import main
+
+
+@pytest.fixture(autouse=True)
+def mock_cli_logging() -> Iterator[MagicMock]:
+    with patch("service_monitor.main.configure_logging") as mock_configure:
+        yield mock_configure
 
 
 def test_main_default(
