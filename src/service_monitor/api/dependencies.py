@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
 )
 
+from service_monitor.application.coordinator import MonitoringCoordinator
 from service_monitor.application.monitoring import (
     MonitoringService,
 )
@@ -108,4 +109,16 @@ def get_monitoring_service(
 MonitoringServiceDep = Annotated[
     MonitoringService,
     Depends(get_monitoring_service),
+]
+
+
+def get_monitoring_coordinator(
+    request: Request,
+) -> MonitoringCoordinator:
+    return request.app.state.monitoring_coordinator
+
+
+MonitoringCoordinatorDep = Annotated[
+    MonitoringCoordinator,
+    Depends(get_monitoring_coordinator),
 ]

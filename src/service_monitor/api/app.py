@@ -4,7 +4,9 @@ from contextlib import asynccontextmanager
 import httpx
 
 # APScheduler 3.x does not ship type stubs.
-from apscheduler.schedulers.asyncio import AsyncIOScheduler  # pyright: ignore[reportMissingTypeStubs]
+from apscheduler.schedulers.asyncio import (  # pyright: ignore[reportMissingTypeStubs]
+    AsyncIOScheduler,
+)
 from fastapi import FastAPI
 
 from service_monitor.api.routers import (
@@ -12,6 +14,7 @@ from service_monitor.api.routers import (
     health,
     services,
 )
+from service_monitor.application.coordinator import MonitoringCoordinator
 from service_monitor.background.scheduler import create_scheduler
 from service_monitor.db.engine import create_db_engine
 from service_monitor.db.session import create_session_factory
@@ -39,6 +42,12 @@ async def lifespan(app: FastAPI):
 
         app.state.session_factory = session_factory
 
+        coordinator = MonitoringCoordinator()
+
+        app.state.monitoring_coordinator = coordinator
+
+        app.state.session_factory = session_factory
+
         async with httpx.AsyncClient(
             timeout=5.0,
             follow_redirects=True,
@@ -51,6 +60,7 @@ async def lifespan(app: FastAPI):
                         session_factory=session_factory,
                         http_client=http_client,
                         settings=settings,
+                        coordinator=coordinator,
                     )
 
                     scheduler.start()

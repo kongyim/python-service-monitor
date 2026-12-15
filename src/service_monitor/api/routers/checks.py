@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Path, Query
 
 from service_monitor.api.dependencies import (
     CheckRepositoryDep,
+    MonitoringCoordinatorDep,
     MonitoringServiceDep,
     SessionDep,
 )
@@ -16,6 +17,7 @@ from service_monitor.api.schemas import (
     HistoricalCheckResultResponse,
     PageResponse,
 )
+from service_monitor.application.errors import MonitoringBusyError
 
 router = APIRouter(
     prefix="/checks",
@@ -23,17 +25,22 @@ router = APIRouter(
 )
 
 
-@router.post(
-    "",
-    response_model=CheckResponse,
-)
+@router.post("", response_model=CheckResponse)
 async def create_check(
     request: CheckRequest,
     monitoring_service: MonitoringServiceDep,
+    coordinator: MonitoringCoordinatorDep,
 ) -> CheckResponse:
-    execution = await monitoring_service.run(
-        max_concurrency=request.max_concurrency,
-    )
+    try:
+        execution = await coordinator.run(
+            monitoring_service,
+            max_concurrency=request.max_concurrency,
+        )
+    except MonitoringBusyError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        ) from exc
 
     run = execution.run
 

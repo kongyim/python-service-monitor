@@ -3,10 +3,15 @@ from datetime import UTC, datetime
 import httpx
 
 # APScheduler 3.x does not ship type stubs.
-from apscheduler.schedulers.asyncio import AsyncIOScheduler  # pyright: ignore[reportMissingTypeStubs]
-from apscheduler.triggers.interval import IntervalTrigger  # pyright: ignore[reportMissingTypeStubs]
+from apscheduler.schedulers.asyncio import (  # pyright: ignore[reportMissingTypeStubs]
+    AsyncIOScheduler,
+)
+from apscheduler.triggers.interval import (  # pyright: ignore[reportMissingTypeStubs]
+    IntervalTrigger,
+)
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from service_monitor.application.coordinator import MonitoringCoordinator
 from service_monitor.background.jobs import run_monitoring_job
 from service_monitor.settings import Settings
 
@@ -17,6 +22,7 @@ def create_scheduler(
     session_factory: async_sessionmaker[AsyncSession],
     http_client: httpx.AsyncClient,
     settings: Settings,
+    coordinator: MonitoringCoordinator,
 ) -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler(
         timezone=UTC,
@@ -34,6 +40,7 @@ def create_scheduler(
         kwargs={
             "session_factory": session_factory,
             "http_client": http_client,
+            "coordinator": coordinator,
             "max_concurrency": settings.monitoring_max_concurrency,
         },
         max_instances=1,
