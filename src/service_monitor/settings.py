@@ -21,12 +21,18 @@ class Settings(BaseSettings):
     monitoring_interval_seconds: float = Field(
         default=60.0,
         gt=0,
+        allow_inf_nan=False,
     )
 
     monitoring_max_concurrency: int = Field(
         default=5,
         ge=1,
         le=20,
+    )
+
+    monitoring_misfire_grace_time: int = Field(
+        default=30,
+        ge=1,
     )
 
 

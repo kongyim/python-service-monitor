@@ -1,9 +1,10 @@
-import asyncio
 import logging
 from contextlib import asynccontextmanager
-from functools import partial
 
 import httpx
+
+# APScheduler 3.x does not ship type stubs.
+from apscheduler.schedulers.asyncio import AsyncIOScheduler  # pyright: ignore[reportMissingTypeStubs]
 from fastapi import FastAPI
 
 from service_monitor.api.routers import (
@@ -11,13 +12,7 @@ from service_monitor.api.routers import (
     health,
     services,
 )
-from service_monitor.background.jobs import (
-    run_monitoring_job,
-)
-from service_monitor.background.worker import (
-    run_periodic_job,
-    stop_background_task,
-)
+from service_monitor.background.scheduler import create_scheduler
 from service_monitor.db.engine import create_db_engine
 from service_monitor.db.session import create_session_factory
 from service_monitor.settings import get_settings
@@ -35,16 +30,12 @@ app = FastAPI(
 async def lifespan(app: FastAPI):
     settings = get_settings()
 
-    engine = create_db_engine(
-        settings.database_url,
-    )
+    engine = create_db_engine(settings.database_url)
 
-    background_task: asyncio.Task[None] | None = None
+    scheduler: AsyncIOScheduler | None = None
 
     try:
-        session_factory = create_session_factory(
-            engine,
-        )
+        session_factory = create_session_factory(engine)
 
         app.state.session_factory = session_factory
 
@@ -56,34 +47,25 @@ async def lifespan(app: FastAPI):
 
             try:
                 if settings.monitoring_enabled:
-                    job = partial(
-                        run_monitoring_job,
-                        session_factory,
-                        http_client,
-                        max_concurrency=(settings.monitoring_max_concurrency),
+                    scheduler = create_scheduler(
+                        session_factory=session_factory,
+                        http_client=http_client,
+                        settings=settings,
                     )
 
-                    background_task = asyncio.create_task(
-                        run_periodic_job(
-                            job,
-                            interval_seconds=(settings.monitoring_interval_seconds),
-                        ),
-                        name="monitoring-worker",
-                    )
+                    scheduler.start()
 
-                    logger.info("Background monitoring started")
+                    logger.info("Monitoring scheduler started")
 
-                app.state.monitoring_task = background_task
+                app.state.scheduler = scheduler
 
                 yield
 
             finally:
-                if background_task is not None:
-                    await stop_background_task(
-                        background_task,
-                    )
+                if scheduler is not None and scheduler.running:
+                    scheduler.shutdown(wait=False)
 
-                    logger.info("Background monitoring stopped")
+                    logger.info("Monitoring scheduler shutdown requested")
 
     finally:
         await engine.dispose()
