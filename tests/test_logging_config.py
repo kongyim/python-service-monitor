@@ -1,3 +1,4 @@
+from typing import Literal
 from unittest.mock import patch
 
 import pytest
@@ -112,3 +113,35 @@ def test_configure_logging(
         )
 
     mock_dict_config.assert_called_once_with(expected)
+
+
+@pytest.mark.parametrize(
+    ("log_format", "expected"),
+    [
+        ("text", "standard"),
+        ("json", "json"),
+    ],
+)
+def test_formatter_selection(
+    log_format: Literal["text", "json"],
+    expected: str,
+) -> None:
+    settings = Settings(
+        database_url=("postgresql+psycopg://test:test@localhost/test"),
+        log_format=log_format,
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+    )
+
+    config = build_logging_config(settings)
+
+    assert config["handlers"]["console"]["formatter"] == expected
+
+
+def test_json_formatter_registration(
+    settings: Settings,
+) -> None:
+    config = build_logging_config(settings)
+
+    assert config["formatters"]["json"]["()"] == (
+        "service_monitor.logging_formatters.JsonFormatter"
+    )

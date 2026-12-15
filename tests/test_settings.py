@@ -96,3 +96,54 @@ def test_api_environment_overrides(
     assert settings.api_host == "0.0.0.0"
     assert settings.api_port == 9000
     assert settings.api_reload is True
+
+
+def test_default_log_format(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(
+        "LOG_FORMAT",
+        raising=False,
+    )
+
+    settings = Settings(
+        database_url=DATABASE_URL,
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+    )
+
+    assert settings.log_format == "text"
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["text", "json"],
+)
+def test_valid_log_formats(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    monkeypatch.setenv("LOG_FORMAT", value)
+
+    settings = Settings(
+        database_url=DATABASE_URL,
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+    )
+
+    assert settings.log_format == value
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["xml", "JSON", "TEXT", ""],
+)
+def test_invalid_log_formats(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    monkeypatch.setenv("LOG_FORMAT", value)
+
+    with pytest.raises(ValidationError):
+        Settings(
+            database_url=DATABASE_URL,
+            _env_file=None,  # pyright: ignore[reportCallIssue]
+        )

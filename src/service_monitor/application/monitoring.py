@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 from time import perf_counter
 
@@ -13,6 +14,8 @@ from service_monitor.protocols import (
     ServiceRepository,
 )
 from service_monitor.runner import run_checks
+
+logger = logging.getLogger(__name__)
 
 
 class MonitoringService:
@@ -37,11 +40,18 @@ class MonitoringService:
             raise ValueError("max_concurrency must be at least 1")
 
         async with self._session.begin():
-            services = await self._service_repository.get_all(
-                active_only=True,
-            )
+            services = await self._service_repository.get_all(active_only=True)
 
         configs = [service.to_config() for service in services]
+
+        logger.info(
+            "Monitoring started: total=%d",
+            len(services),
+            extra={
+                "event": "monitoring.started",
+                "total": len(services),
+            },
+        )
 
         started_at = datetime.now(UTC)
         start_time = perf_counter()
@@ -53,7 +63,6 @@ class MonitoringService:
         )
 
         execution_time = perf_counter() - start_time
-
         completed_at = datetime.now(UTC)
 
         service_results = [
@@ -74,6 +83,28 @@ class MonitoringService:
                 completed_at=completed_at,
                 results=service_results,
             )
+
+        duration_ms = round(
+            execution_time * 1000,
+            2,
+        )
+
+        logger.info(
+            "Monitoring completed: run_id=%d total=%d up=%d down=%d duration_ms=%.2f",
+            run.id,
+            run.total,
+            run.up,
+            run.down,
+            duration_ms,
+            extra={
+                "event": "monitoring.completed",
+                "run_id": run.id,
+                "total": run.total,
+                "up": run.up,
+                "down": run.down,
+                "duration_ms": duration_ms,
+            },
+        )
 
         return MonitoringExecution(
             run=run,

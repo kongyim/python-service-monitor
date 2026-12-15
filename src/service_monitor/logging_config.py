@@ -9,6 +9,8 @@ def build_logging_config(
     *,
     stream: Literal["stdout", "stderr"] = "stdout",
 ) -> dict[str, Any]:
+    formatter_name = "json" if settings.log_format == "json" else "standard"
+
     return {
         "version": 1,
         "disable_existing_loggers": False,
@@ -17,11 +19,14 @@ def build_logging_config(
                 "format": ("%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"),
                 "datefmt": "%Y-%m-%d %H:%M:%S",
             },
+            "json": {
+                "()": ("service_monitor.logging_formatters.JsonFormatter"),
+            },
         },
         "handlers": {
             "console": {
                 "class": "logging.StreamHandler",
-                "formatter": "standard",
+                "formatter": formatter_name,
                 "stream": f"ext://sys.{stream}",
             },
         },
@@ -83,4 +88,5 @@ def configure_logging(
         settings,
         stream=stream,
     )
+
     dictConfig(config)

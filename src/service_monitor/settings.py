@@ -21,6 +21,8 @@ class Settings(BaseSettings):
         "CRITICAL",
     ] = "INFO"
 
+    log_format: Literal["text", "json"] = "text"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
