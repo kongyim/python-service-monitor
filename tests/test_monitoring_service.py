@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -24,6 +25,18 @@ from service_monitor.protocols import (
 )
 
 BASE_TIME = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+
+MONITORING_LOGGER = "service_monitor.application.monitoring"
+
+
+def get_monitoring_events(
+    caplog: pytest.LogCaptureFixture,
+) -> list[logging.LogRecord]:
+    return [
+        record
+        for record in caplog.records
+        if record.name == MONITORING_LOGGER and hasattr(record, "event")
+    ]
 
 
 def make_service(
@@ -545,3 +558,168 @@ async def test_persistence_failure(
 
     assert exit_args is not None
     assert exit_args.args[0] is RuntimeError
+
+
+async def test_successful_monitoring_events(
+    monitoring_service: MonitoringService,
+    configured_mocks: MonitoringMocks,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(
+        logging.INFO,
+        logger=MONITORING_LOGGER,
+    ):
+        await monitoring_service.run()
+
+    records = get_monitoring_events(caplog)
+
+    events = [record.__dict__["event"] for record in records]
+
+    assert events == [
+        "monitoring.started",
+        "monitoring.completed",
+    ]
+
+    assert all(record.levelno == logging.INFO for record in records)
+
+
+async def test_structured_monitoring_event_fields(
+    monitoring_service: MonitoringService,
+    configured_mocks: MonitoringMocks,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def check(
+        service: ServiceConfig,
+    ) -> CheckResult:
+        return make_check_result(
+            service,
+            status_code=(200 if service.name == "Google" else 503),
+        )
+
+    configured_mocks.checker.check.side_effect = check
+
+    with caplog.at_level(
+        logging.INFO,
+        logger=MONITORING_LOGGER,
+    ):
+        execution = await monitoring_service.run()
+
+    started, completed = get_monitoring_events(caplog)
+
+    assert started.__dict__["event"] == ("monitoring.started")
+    assert started.__dict__["total"] == 2
+    assert not hasattr(started, "run_id")
+
+    assert completed.__dict__["event"] == ("monitoring.completed")
+    assert completed.__dict__["run_id"] == 999
+    assert completed.__dict__["total"] == 2
+    assert completed.__dict__["up"] == 1
+    assert completed.__dict__["down"] == 1
+
+    duration_ms = completed.__dict__["duration_ms"]
+
+    assert isinstance(duration_ms, float)
+    assert duration_ms >= 0
+
+    assert duration_ms == round(
+        execution.execution_time * 1000,
+        2,
+    )
+
+
+async def test_checker_failure_does_not_log_completed(
+    monitoring_service: MonitoringService,
+    configured_mocks: MonitoringMocks,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    configured_mocks.service_repository.get_all.return_value = [
+        make_service(
+            101,
+            "Google",
+            "https://google.com",
+        ),
+    ]
+
+    configured_mocks.checker.check.side_effect = RuntimeError(
+        "Unexpected checker error"
+    )
+
+    with caplog.at_level(
+        logging.INFO,
+        logger=MONITORING_LOGGER,
+    ):
+        with pytest.raises(ExceptionGroup):
+            await monitoring_service.run()
+
+    events = [record.__dict__["event"] for record in get_monitoring_events(caplog)]
+
+    assert "monitoring.started" in events
+    assert "monitoring.completed" not in events
+
+    configured_mocks.check_repository.create_run.assert_not_awaited()
+
+
+async def test_persistence_failure_does_not_log_completed(
+    monitoring_service: MonitoringService,
+    configured_mocks: MonitoringMocks,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    configured_mocks.check_repository.create_run.side_effect = RuntimeError(
+        "Unable to save monitoring results"
+    )
+
+    with caplog.at_level(
+        logging.INFO,
+        logger=MONITORING_LOGGER,
+    ):
+        with pytest.raises(
+            RuntimeError,
+            match="Unable to save monitoring results",
+        ):
+            await monitoring_service.run()
+
+    events = [record.__dict__["event"] for record in get_monitoring_events(caplog)]
+
+    assert "monitoring.started" in events
+    assert "monitoring.completed" not in events
+
+    configured_mocks.check_repository.create_run.assert_awaited_once()
+
+
+async def test_commit_failure_does_not_log_completed(
+    monitoring_service: MonitoringService,
+    configured_mocks: MonitoringMocks,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    transaction = configured_mocks.session.begin.return_value
+
+    transaction.__aexit__.side_effect = [
+        False,
+        RuntimeError("Commit failed"),
+    ]
+
+    with caplog.at_level(
+        logging.INFO,
+        logger=MONITORING_LOGGER,
+    ):
+        with pytest.raises(
+            RuntimeError,
+            match="Commit failed",
+        ):
+            await monitoring_service.run()
+
+    events = [record.__dict__["event"] for record in get_monitoring_events(caplog)]
+
+    assert "monitoring.started" in events
+    assert "monitoring.completed" not in events
+
+    configured_mocks.check_repository.create_run.assert_awaited_once()
+
+    assert configured_mocks.session.begin.call_count == 2
+    assert transaction.__aexit__.await_count == 2
+
+    transaction.__aexit__.assert_awaited_with(
+        None,
+        None,
+        None,
+    )
