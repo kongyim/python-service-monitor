@@ -34,6 +34,11 @@ class Settings(BaseSettings):
         default=30,
         ge=1,
     )
+    monitoring_shutdown_timeout_seconds: float = Field(
+        default=10.0,
+        gt=0,
+        allow_inf_nan=False,
+    )
 
 
 @lru_cache(maxsize=1)

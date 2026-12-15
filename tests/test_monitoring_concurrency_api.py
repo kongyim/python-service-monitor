@@ -236,3 +236,36 @@ async def test_manual_request_rejected_during_scheduled_job(
             get_monitoring_service,
             None,
         )
+
+
+async def test_manual_request_rejected_during_draining(
+    app: FastAPI,
+    api_client: httpx.AsyncClient,
+) -> None:
+    coordinator = app.state.monitoring_coordinator
+
+    coordinator.begin_draining()
+
+    monitoring_service = AsyncMock(
+        spec_set=MonitoringService,
+    )
+
+    app.dependency_overrides[get_monitoring_service] = lambda: monitoring_service
+
+    try:
+        response = await api_client.post(
+            "/checks",
+            json={"max_concurrency": 5},
+        )
+
+        assert response.status_code == 503
+
+        assert response.json() == {"detail": "Monitoring is shutting down"}
+
+        monitoring_service.run.assert_not_awaited()
+
+    finally:
+        app.dependency_overrides.pop(
+            get_monitoring_service,
+            None,
+        )

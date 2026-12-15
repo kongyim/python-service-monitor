@@ -181,3 +181,35 @@ async def test_scheduled_job_propagates_unexpected_error(
     assert not coordinator.is_running
 
     session_factory.return_value.__aexit__.assert_awaited_once()
+
+
+async def test_scheduled_job_skips_during_draining(
+    coordinator: MonitoringCoordinator,
+    session_factory: MagicMock,
+    monitoring_service: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    coordinator.begin_draining()
+
+    async with httpx.AsyncClient() as http_client:
+        with patch(
+            "service_monitor.background.jobs.MonitoringService",
+            return_value=monitoring_service,
+        ):
+            with caplog.at_level(logging.INFO):
+                result = await run_monitoring_job(
+                    session_factory=session_factory,
+                    http_client=http_client,
+                    coordinator=coordinator,
+                    max_concurrency=5,
+                )
+
+    assert result is None
+
+    monitoring_service.run.assert_not_awaited()
+
+    assert "monitoring is shutting down" in caplog.text
+
+    session_factory.return_value.__aexit__.assert_awaited_once()
+
+    assert not coordinator.is_running

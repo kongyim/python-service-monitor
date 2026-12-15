@@ -4,7 +4,10 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from service_monitor.application.coordinator import MonitoringCoordinator
-from service_monitor.application.errors import MonitoringBusyError
+from service_monitor.application.errors import (
+    MonitoringBusyError,
+    MonitoringShuttingDownError,
+)
 from service_monitor.application.monitoring import MonitoringService
 from service_monitor.checker import HttpServiceChecker
 from service_monitor.models import MonitoringExecution
@@ -44,5 +47,7 @@ async def run_monitoring_job(
             logger.info(
                 "Scheduled monitoring skipped: another monitoring run is in progress"
             )
-
+            return None
+        except MonitoringShuttingDownError:
+            logger.info("Scheduled monitoring skipped: monitoring is shutting down")
             return None

@@ -17,7 +17,10 @@ from service_monitor.api.schemas import (
     HistoricalCheckResultResponse,
     PageResponse,
 )
-from service_monitor.application.errors import MonitoringBusyError
+from service_monitor.application.errors import (
+    MonitoringBusyError,
+    MonitoringShuttingDownError,
+)
 
 router = APIRouter(
     prefix="/checks",
@@ -39,6 +42,11 @@ async def create_check(
     except MonitoringBusyError as exc:
         raise HTTPException(
             status_code=409,
+            detail=str(exc),
+        ) from exc
+    except MonitoringShuttingDownError as exc:
+        raise HTTPException(
+            status_code=503,
             detail=str(exc),
         ) from exc
 

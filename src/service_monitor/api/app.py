@@ -16,6 +16,8 @@ from service_monitor.api.routers import (
 )
 from service_monitor.application.coordinator import MonitoringCoordinator
 from service_monitor.background.scheduler import create_scheduler
+from service_monitor.background.shutdown import shutdown_monitoring
+from service_monitor.background.tracker import ScheduledJobTracker
 from service_monitor.db.engine import create_db_engine
 from service_monitor.db.session import create_session_factory
 from service_monitor.settings import get_settings
@@ -43,10 +45,10 @@ async def lifespan(app: FastAPI):
         app.state.session_factory = session_factory
 
         coordinator = MonitoringCoordinator()
+        tracker = ScheduledJobTracker()
 
         app.state.monitoring_coordinator = coordinator
-
-        app.state.session_factory = session_factory
+        app.state.scheduled_job_tracker = tracker
 
         async with httpx.AsyncClient(
             timeout=5.0,
@@ -61,6 +63,7 @@ async def lifespan(app: FastAPI):
                         http_client=http_client,
                         settings=settings,
                         coordinator=coordinator,
+                        tracker=tracker,
                     )
 
                     scheduler.start()
@@ -72,10 +75,12 @@ async def lifespan(app: FastAPI):
                 yield
 
             finally:
-                if scheduler is not None and scheduler.running:
-                    scheduler.shutdown(wait=False)
-
-                    logger.info("Monitoring scheduler shutdown requested")
+                await shutdown_monitoring(
+                    scheduler=scheduler,
+                    coordinator=coordinator,
+                    tracker=tracker,
+                    timeout_seconds=(settings.monitoring_shutdown_timeout_seconds),
+                )
 
     finally:
         await engine.dispose()
