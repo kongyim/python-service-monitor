@@ -27,6 +27,7 @@ def build_logging_config(
             "console": {
                 "class": "logging.StreamHandler",
                 "formatter": formatter_name,
+                "filters": ["context"],
                 "stream": f"ext://sys.{stream}",
             },
         },
@@ -75,6 +76,11 @@ def build_logging_config(
         "root": {
             "level": "INFO",
             "handlers": ["console"],
+        },
+        "filters": {
+            "context": {
+                "()": ("service_monitor.logging_filters.ContextFilter"),
+            },
         },
     }
 

@@ -9,6 +9,7 @@ from apscheduler.schedulers.asyncio import (  # pyright: ignore[reportMissingTyp
 )
 from fastapi import FastAPI
 
+from service_monitor.api.middleware import RequestContextMiddleware
 from service_monitor.api.routers import (
     checks,
     health,
@@ -93,6 +94,8 @@ def create_app() -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    app.add_middleware(RequestContextMiddleware)
 
     app.include_router(health.router)
     app.include_router(services.router)

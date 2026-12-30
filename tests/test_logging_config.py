@@ -145,3 +145,23 @@ def test_json_formatter_registration(
     assert config["formatters"]["json"]["()"] == (
         "service_monitor.logging_formatters.JsonFormatter"
     )
+
+
+def test_context_filter_registration(
+    settings: Settings,
+) -> None:
+    config = build_logging_config(settings)
+
+    assert config["filters"]["context"]["()"] == (
+        "service_monitor.logging_filters.ContextFilter"
+    )
+
+
+def test_console_handler_uses_context_filter(
+    settings: Settings,
+) -> None:
+    config = build_logging_config(settings)
+
+    assert config["handlers"]["console"]["filters"] == [
+        "context",
+    ]
