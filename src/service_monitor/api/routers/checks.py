@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query
@@ -21,11 +22,17 @@ from service_monitor.application.errors import (
     MonitoringBusyError,
     MonitoringShuttingDownError,
 )
+from service_monitor.logging_context import (
+    generate_correlation_id,
+    logging_context,
+)
 
 router = APIRouter(
     prefix="/checks",
     tags=["Checks"],
 )
+
+logger = logging.getLogger(__name__)
 
 
 @router.post("", response_model=CheckResponse)
@@ -34,39 +41,69 @@ async def create_check(
     monitoring_service: MonitoringServiceDep,
     coordinator: MonitoringCoordinatorDep,
 ) -> CheckResponse:
-    try:
-        execution = await coordinator.run(
-            monitoring_service,
-            max_concurrency=request.max_concurrency,
+    with logging_context(
+        correlation_id=generate_correlation_id(),
+        trigger="manual",
+    ):
+        try:
+            execution = await coordinator.run(
+                monitoring_service,
+                max_concurrency=request.max_concurrency,
+            )
+
+        except MonitoringBusyError as exc:
+            logger.info(
+                "Manual monitoring skipped: another monitoring run is in progress",
+                extra={
+                    "event": "monitoring.skipped",
+                },
+            )
+
+            raise HTTPException(
+                status_code=409,
+                detail=str(exc),
+            ) from exc
+
+        except MonitoringShuttingDownError as exc:
+            logger.info(
+                "Manual monitoring skipped: monitoring is shutting down",
+                extra={
+                    "event": "monitoring.skipped",
+                },
+            )
+
+            raise HTTPException(
+                status_code=503,
+                detail=str(exc),
+            ) from exc
+
+        except Exception:
+            logger.exception(
+                "Manual monitoring failed",
+                extra={
+                    "event": "monitoring.failed",
+                },
+            )
+            raise
+
+        run = execution.run
+
+        return CheckResponse(
+            run_id=run.id,
+            started_at=run.started_at,
+            completed_at=run.completed_at,
+            total=run.total,
+            up=run.up,
+            down=run.down,
+            execution_time=round(
+                execution.execution_time,
+                3,
+            ),
+            results=[
+                CheckResultResponse.model_validate(result)
+                for result in execution.results
+            ],
         )
-    except MonitoringBusyError as exc:
-        raise HTTPException(
-            status_code=409,
-            detail=str(exc),
-        ) from exc
-    except MonitoringShuttingDownError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail=str(exc),
-        ) from exc
-
-    run = execution.run
-
-    return CheckResponse(
-        run_id=run.id,
-        started_at=run.started_at,
-        completed_at=run.completed_at,
-        total=run.total,
-        up=run.up,
-        down=run.down,
-        execution_time=round(
-            execution.execution_time,
-            3,
-        ),
-        results=[
-            CheckResultResponse.model_validate(result) for result in execution.results
-        ],
-    )
 
 
 @router.get(
