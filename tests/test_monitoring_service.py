@@ -857,6 +857,38 @@ async def test_no_notification_when_status_unchanged(
     notifier.send.assert_not_awaited()
 
 
+@pytest.mark.parametrize("failure_stage", ["flush", "commit"])
+async def test_persistence_failure_never_sends_notifications(
+    configured_mocks: MonitoringMocks,
+    failure_stage: str,
+) -> None:
+    notifier = AsyncMock(spec_set=DiscordNotifier)
+    configured_mocks.check_repository.get_latest_statuses.return_value = {
+        101: ServiceStatus.DOWN,
+        205: ServiceStatus.DOWN,
+    }
+    error = RuntimeError("Persistence failed")
+    if failure_stage == "flush":
+        configured_mocks.check_repository.create_run.side_effect = error
+    else:
+        configured_mocks.session.begin.return_value.__aexit__.side_effect = [
+            False,
+            error,
+        ]
+
+    service = MonitoringService(
+        checker=configured_mocks.checker,
+        service_repository=configured_mocks.service_repository,
+        check_repository=configured_mocks.check_repository,
+        session=configured_mocks.session,
+        notifier=notifier,
+    )
+    with pytest.raises(RuntimeError, match="Persistence failed"):
+        await service.run()
+    configured_mocks.check_repository.create_run.assert_awaited_once()
+    notifier.send.assert_not_awaited()
+
+
 async def test_notification_failure_does_not_fail_monitoring(
     configured_mocks: MonitoringMocks,
 ) -> None:

@@ -20,30 +20,19 @@ from service_monitor.application.coordinator import MonitoringCoordinator
 from service_monitor.background.scheduler import create_scheduler
 from service_monitor.background.shutdown import shutdown_monitoring
 from service_monitor.background.tracker import ScheduledJobTracker
-from service_monitor.db.engine import create_db_engine
-from service_monitor.db.session import create_session_factory
+from service_monitor.db.session import database_sessions
 from service_monitor.settings import get_settings
 
 logger = logging.getLogger(__name__)
-
-app = FastAPI(
-    title="Service Monitor API",
-    description="Website and API monitoring platform",
-    version="0.1.0",
-)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
 
-    engine = create_db_engine(settings.database_url)
-
     scheduler: AsyncIOScheduler | None = None
 
-    try:
-        session_factory = create_session_factory(engine)
-
+    async with database_sessions(settings.database_url) as session_factory:
         app.state.session_factory = session_factory
 
         coordinator = MonitoringCoordinator()
@@ -83,9 +72,6 @@ async def lifespan(app: FastAPI):
                     tracker=tracker,
                     timeout_seconds=(settings.monitoring_shutdown_timeout_seconds),
                 )
-
-    finally:
-        await engine.dispose()
 
 
 def create_app() -> FastAPI:

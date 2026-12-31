@@ -4,8 +4,7 @@ import httpx
 
 from service_monitor.application.coordinator import MonitoringCoordinator
 from service_monitor.background.jobs import run_monitoring_job
-from service_monitor.db.engine import create_db_engine
-from service_monitor.db.session import create_session_factory
+from service_monitor.db.session import database_sessions
 from service_monitor.logging_config import configure_logging
 from service_monitor.settings import Settings, get_settings
 
@@ -13,13 +12,7 @@ from service_monitor.settings import Settings, get_settings
 async def run_scheduled_monitoring(
     settings: Settings,
 ) -> dict[str, str | int]:
-    engine = create_db_engine(
-        settings.database_url,
-    )
-
-    try:
-        session_factory = create_session_factory(engine)
-
+    async with database_sessions(settings.database_url) as session_factory:
         coordinator = MonitoringCoordinator()
 
         async with httpx.AsyncClient(
@@ -47,9 +40,6 @@ async def run_scheduled_monitoring(
             "up": run.up,
             "down": run.down,
         }
-
-    finally:
-        await engine.dispose()
 
 
 def lambda_handler(

@@ -8,8 +8,7 @@ from service_monitor.analytics.metrics import (
     calculate_service_metrics,
 )
 from service_monitor.analytics.trends import calculate_trends
-from service_monitor.db.engine import create_db_engine
-from service_monitor.db.session import create_session_factory
+from service_monitor.db.session import database_sessions
 from service_monitor.repositories.analytics import (
     SqlAlchemyAnalyticsRepository,
 )
@@ -19,10 +18,7 @@ from service_monitor.settings import get_settings
 async def main() -> None:
     settings = get_settings()
 
-    engine = create_db_engine(settings.database_url)
-    session_factory = create_session_factory(engine)
-
-    try:
+    async with database_sessions(settings.database_url) as session_factory:
         end_at = datetime.now(UTC)
         start_at = end_at - timedelta(days=30)
 
@@ -90,9 +86,6 @@ async def main() -> None:
 
         for path in exported_files:
             print(path.resolve())
-
-    finally:
-        await engine.dispose()
 
 
 if __name__ == "__main__":

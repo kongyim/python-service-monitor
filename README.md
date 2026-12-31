@@ -82,6 +82,21 @@ Monitoring entry points reuse the same application service,
 keeping business logic separate from the API and scheduling
 infrastructure.
 
+Database lifecycle ownership lives in `db/session.py`:
+`database_sessions()` creates a pooled engine and disposes it on exit.
+FastAPI owns one factory for its lifespan; Lambda owns one per invocation.
+Every request or scheduled job opens its own session from that factory.
+The context manager does not commit transactions. Routes and application
+services retain explicit `session.begin()` boundaries, including separate
+transactions before and after monitoring HTTP requests.
+
+Repositories use SQLAlchemy directly: relationship cascades persist runs
+and results together, PostgreSQL `RETURNING` retrieves service timestamps,
+and a shared pagination function preserves totals for empty pages.
+Domain dataclasses keep ORM objects out of API and analytics code.
+See [database refactoring notes](docs/database-refactoring.md) for the
+library comparison, examples, and verification results.
+
 ## Project Structure
 
 ```text
@@ -298,12 +313,14 @@ uv run pytest -m "not integration"
 Run the full regression suite:
 
 ```bash
+LOG_FORMAT=text \
 MONITORING_ENABLED=false \
 NOTIFICATIONS_ENABLED=false \
 uv run pytest \
   --cov=service_monitor \
   --cov-report=term-missing \
-  --cov-report=html
+  --cov-report=html \
+  --cov-fail-under=95
 ```
 
 The test suite includes:

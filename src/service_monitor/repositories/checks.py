@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.sql.elements import ColumnElement
@@ -19,6 +20,7 @@ from service_monitor.models import (
     ServiceStats,
     ServiceStatus,
 )
+from service_monitor.repositories.pagination import paginate
 
 
 class SqlAlchemyCheckRepository:
@@ -53,25 +55,17 @@ class SqlAlchemyCheckRepository:
             total=total,
             up=up,
             down=total - up,
+            results=[
+                CheckResultORM(
+                    service_id=item.service_id,
+                    status_code=item.result.status_code,
+                    response_time=item.result.response_time,
+                    error=item.result.error,
+                )
+                for item in results
+            ],
         )
-
         self._session.add(run)
-
-        await self._session.flush()
-
-        records = [
-            CheckResultORM(
-                service_id=item.service_id,
-                check_run_id=run.id,
-                status_code=item.result.status_code,
-                response_time=item.result.response_time,
-                error=item.result.error,
-            )
-            for item in results
-        ]
-
-        self._session.add_all(records)
-
         await self._session.flush()
 
         return self._to_domain(run)
@@ -82,26 +76,10 @@ class SqlAlchemyCheckRepository:
         offset: int = 0,
         limit: int = 20,
     ) -> Page[CheckRun]:
-        if offset < 0:
-            raise ValueError("offset must be non-negative")
-        if limit < 1:
-            raise ValueError("limit must be at least 1")
-        count_statement = select(func.count()).select_from(CheckRunORM)
-        total = await self._session.scalar(count_statement)
-
-        statement = (
-            select(CheckRunORM)
-            .order_by(CheckRunORM.id.desc())
-            .offset(offset)
-            .limit(limit)
-        )
-        result = await self._session.scalars(statement)
-
-        items = [self._to_domain(run) for run in result.all()]
-
-        return Page(
-            items=items,
-            total=total or 0,
+        return await paginate(
+            self._session,
+            select(CheckRunORM).order_by(CheckRunORM.id.desc()),
+            self._to_domain,
             offset=offset,
             limit=limit,
         )
@@ -164,11 +142,7 @@ class SqlAlchemyCheckRepository:
 
         elif filters.status == ServiceStatus.DOWN:
             conditions.append(
-                or_(
-                    CheckResultORM.status_code.is_(None),
-                    CheckResultORM.status_code < 200,
-                    CheckResultORM.status_code >= 300,
-                )
+                SqlAlchemyCheckRepository._healthy_condition().is_not(True)
             )
 
         if filters.start_at is not None:
@@ -187,40 +161,16 @@ class SqlAlchemyCheckRepository:
         offset: int = 0,
         limit: int = 20,
     ) -> Page[HistoricalCheckResult]:
-        if offset < 0:
-            raise ValueError("offset must be non-negative")
-
-        if limit < 1:
-            raise ValueError("limit must be at least 1")
-
-        conditions = self._build_history_conditions(
-            service_id,
-            filters,
-        )
-
-        count_statement = (
-            select(func.count()).select_from(CheckResultORM).where(*conditions)
-        )
-
-        total = await self._session.scalar(count_statement)
-
         statement = (
             select(CheckResultORM)
             .options(joinedload(CheckResultORM.service))
-            .where(*conditions)
-            .order_by(
-                CheckResultORM.checked_at.desc(),
-                CheckResultORM.id.desc(),
-            )
-            .offset(offset)
-            .limit(limit)
+            .where(*self._build_history_conditions(service_id, filters))
+            .order_by(CheckResultORM.checked_at.desc(), CheckResultORM.id.desc())
         )
-
-        result = await self._session.scalars(statement)
-
-        return Page(
-            items=[self._to_result_domain(record) for record in result.all()],
-            total=total or 0,
+        return await paginate(
+            self._session,
+            statement,
+            self._to_result_domain,
             offset=offset,
             limit=limit,
         )
@@ -254,27 +204,13 @@ class SqlAlchemyCheckRepository:
         statement = (
             select(
                 func.count().label("total_checks"),
-                func.coalesce(
-                    func.sum(
-                        case(
-                            (healthy_condition, 1),
-                            else_=0,
-                        )
-                    ),
-                    0,
-                ).label("up"),
+                func.count().filter(healthy_condition).label("up"),
                 func.avg(CheckResultORM.response_time).label("avg_response_time"),
                 func.min(CheckResultORM.response_time).label("min_response_time"),
                 func.max(CheckResultORM.response_time).label("max_response_time"),
-                func.avg(
-                    case(
-                        (
-                            healthy_condition,
-                            CheckResultORM.response_time,
-                        ),
-                        else_=None,
-                    )
-                ).label("avg_healthy_response_time"),
+                func.avg(CheckResultORM.response_time)
+                .filter(healthy_condition)
+                .label("avg_healthy_response_time"),
             )
             .select_from(CheckResultORM)
             .where(*conditions)
@@ -302,37 +238,21 @@ class SqlAlchemyCheckRepository:
         if not service_ids:
             return {}
 
-        ranked_results = (
+        statement = (
             select(
                 CheckResultORM.service_id,
                 case(
-                    (
-                        self._healthy_condition(),
-                        ServiceStatus.UP.value,
-                    ),
+                    (self._healthy_condition(), ServiceStatus.UP.value),
                     else_=ServiceStatus.DOWN.value,
-                ).label("status"),
-                func.row_number()
-                .over(
-                    partition_by=CheckResultORM.service_id,
-                    order_by=(
-                        CheckResultORM.checked_at.desc(),
-                        CheckResultORM.id.desc(),
-                    ),
-                )
-                .label("row_number"),
+                ),
             )
+            .ext(distinct_on(CheckResultORM.service_id))
             .where(CheckResultORM.service_id.in_(service_ids))
-            .subquery()
+            .order_by(
+                CheckResultORM.service_id,
+                CheckResultORM.checked_at.desc(),
+                CheckResultORM.id.desc(),
+            )
         )
-
-        statement = select(
-            ranked_results.c.service_id,
-            ranked_results.c.status,
-        ).where(ranked_results.c.row_number == 1)
-
         result = await self._session.execute(statement)
-
-        return {
-            service_id: ServiceStatus(status) for service_id, status in result.all()
-        }
+        return {service_id: ServiceStatus(status) for service_id, status in result}

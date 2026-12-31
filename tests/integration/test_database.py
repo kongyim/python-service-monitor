@@ -1,10 +1,41 @@
 import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
 from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.engine import Connection
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from service_monitor.db.base import Base
 from service_monitor.db.models import ServiceORM
+from service_monitor.repositories.services import SqlAlchemyServiceRepository
 
 pytestmark = pytest.mark.integration
+
+
+async def test_models_match_migration_schema(db_session: AsyncSession) -> None:
+    def check_schema(connection: Connection) -> None:
+        context = MigrationContext.configure(
+            connection, opts={"compare_type": True, "compare_server_default": True}
+        )
+        assert compare_metadata(context, Base.metadata) == []
+
+    connection = await db_session.connection()
+    await connection.run_sync(check_schema)
+
+
+async def test_session_exit_rolls_back_uncommitted_writes(
+    integration_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with integration_session_factory() as session:
+        await SqlAlchemyServiceRepository(session).create(
+            "Uncommitted", "https://example.com"
+        )
+
+    async with integration_session_factory() as session:
+        assert (
+            await SqlAlchemyServiceRepository(session).get_by_name("Uncommitted")
+            is None
+        )
 
 
 async def test_database_connection(

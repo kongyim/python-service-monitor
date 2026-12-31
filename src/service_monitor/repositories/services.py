@@ -1,4 +1,3 @@
-import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -65,16 +64,8 @@ class SqlAlchemyServiceRepository:
             ServiceORM.name == name,
         )
 
-        result = await self._session.scalars(
-            statement,
-        )
-
-        service = result.one_or_none()
-
-        if service is None:
-            return None
-
-        return self._to_domain(service)
+        service = await self._session.scalar(statement)
+        return self._to_domain(service) if service is not None else None
 
     async def create(
         self,
@@ -88,7 +79,6 @@ class SqlAlchemyServiceRepository:
         self._session.add(service)
 
         await self._session.flush()
-        await self._session.refresh(service)
 
         return self._to_domain(service)
 
@@ -114,14 +104,5 @@ class SqlAlchemyServiceRepository:
             service.is_active = is_active
 
         await self._session.flush()
-        await self._session.refresh(service)
 
         return self._to_domain(service)
-
-
-class HttpServiceChecker:
-    def __init__(
-        self,
-        client: httpx.AsyncClient,
-    ) -> None:
-        self._client = client

@@ -40,11 +40,11 @@ def lambda_mocks() -> Iterator[LambdaMocks]:
 
     with (
         patch(
-            f"{module}.create_db_engine",
+            "service_monitor.db.session.create_db_engine",
             return_value=engine,
         ) as create_engine,
         patch(
-            f"{module}.create_session_factory",
+            "service_monitor.db.session.create_session_factory",
         ) as create_session_factory,
         patch(
             f"{module}.httpx.AsyncClient",
@@ -92,6 +92,7 @@ async def test_successful_scheduled_monitoring(
 
     lambda_mocks.create_engine.assert_called_once_with(
         settings.database_url,
+        echo=False,
     )
 
     lambda_mocks.create_session_factory.assert_called_once_with(

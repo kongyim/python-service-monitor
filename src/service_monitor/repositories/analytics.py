@@ -48,19 +48,4 @@ class SqlAlchemyAnalyticsRepository:
 
         result = await self._session.execute(statement)
 
-        return [
-            AnalyticsRecord(
-                service_id=service_id_value,
-                service_name=service_name,
-                status_code=status_code,
-                response_time=response_time,
-                checked_at=checked_at,
-            )
-            for (
-                service_id_value,
-                service_name,
-                status_code,
-                response_time,
-                checked_at,
-            ) in result.all()
-        ]
+        return [AnalyticsRecord(*row) for row in result]

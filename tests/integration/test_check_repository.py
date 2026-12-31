@@ -493,6 +493,23 @@ async def test_empty_service_history(
     assert page.items == []
 
 
+async def test_history_past_last_page_keeps_filtered_total(
+    check_repository: SqlAlchemyCheckRepository,
+    seeded_history: SeededHistory,
+) -> None:
+    page = await check_repository.get_service_checks(
+        seeded_history.google.id,
+        filters=CheckHistoryFilter(status=ServiceStatus.DOWN),
+        offset=100,
+        limit=2,
+    )
+
+    assert page.items == []
+    assert page.total == 3
+    assert page.offset == 100
+    assert page.limit == 2
+
+
 @pytest.mark.parametrize(
     ("offset", "limit"),
     [

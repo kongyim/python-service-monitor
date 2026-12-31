@@ -24,6 +24,8 @@ from service_monitor.db.base import Base
 
 class ServiceORM(Base):
     __tablename__ = "services"
+    # Fetch generated timestamps with RETURNING on both INSERT and UPDATE.
+    __mapper_args__ = {"eager_defaults": True}
 
     id: Mapped[int] = mapped_column(
         primary_key=True,

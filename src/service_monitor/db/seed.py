@@ -1,8 +1,7 @@
 import asyncio
 
 from service_monitor.config import get_services
-from service_monitor.db.engine import create_db_engine
-from service_monitor.db.session import create_session_factory
+from service_monitor.db.session import database_sessions
 from service_monitor.repositories.services import (
     SqlAlchemyServiceRepository,
 )
@@ -10,12 +9,7 @@ from service_monitor.settings import get_settings
 
 
 async def async_main() -> None:
-    engine = create_db_engine(
-        get_settings().database_url,
-    )
-    session_factory = create_session_factory(engine)
-
-    try:
+    async with database_sessions(get_settings().database_url) as session_factory:
         async with session_factory.begin() as session:
             repository = SqlAlchemyServiceRepository(session)
 
@@ -31,8 +25,6 @@ async def async_main() -> None:
                     url=config.url,
                 )
                 print(f"Created: {config.name}")
-    finally:
-        await engine.dispose()
 
 
 def main() -> None:
