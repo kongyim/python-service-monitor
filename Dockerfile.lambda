@@ -1,0 +1,30 @@
+# Stage 1: Export locked dependencies
+FROM python:3.13-slim-bookworm AS builder
+
+COPY --from=ghcr.io/astral-sh/uv:0.9.26 /uv /usr/local/bin/uv
+
+WORKDIR /build
+
+COPY pyproject.toml uv.lock ./
+
+RUN uv export \
+    --locked \
+    --no-dev \
+    --no-emit-project \
+    --format requirements-txt \
+    --output-file requirements.txt
+
+
+# Stage 2: AWS Lambda runtime
+FROM public.ecr.aws/lambda/python:3.13
+
+COPY --from=builder /build/requirements.txt /tmp/requirements.txt
+
+RUN pip install \
+    --no-cache-dir \
+    --requirement /tmp/requirements.txt \
+    --target ${LAMBDA_TASK_ROOT}
+
+COPY src/service_monitor ${LAMBDA_TASK_ROOT}/service_monitor
+
+CMD ["service_monitor.aws.lambda_handler.lambda_handler"]
