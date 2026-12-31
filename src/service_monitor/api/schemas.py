@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from pydantic import (
@@ -11,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 
+from service_monitor.analytics.trends import AggregationFrequency
 from service_monitor.models import ServiceStatus
 
 ServiceName = Annotated[
@@ -192,3 +193,53 @@ class ServiceStatsResponse(BaseModel):
     min_response_time: float | None
     max_response_time: float | None
     avg_healthy_response_time: float | None
+
+
+class AnalyticsQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+    service_id: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def validate_date_range(self) -> "AnalyticsQuery":
+        if self.start_at >= self.end_at:
+            raise ValueError("start_at must be earlier than end_at")
+
+        if self.end_at - self.start_at > timedelta(days=90):
+            raise ValueError("Analytics date range cannot exceed 90 days")
+
+        return self
+
+
+class AnalyticsTrendsQuery(AnalyticsQuery):
+    frequency: AggregationFrequency = "D"
+
+
+class AnalyticsMetricsResponse(BaseModel):
+    service_id: int
+    service_name: str
+    total_checks: int
+    up: int
+    down: int
+    availability: float
+    avg_response_time: float
+    min_response_time: float
+    max_response_time: float
+    p50_response_time: float
+    p95_response_time: float
+    p99_response_time: float
+
+
+class AnalyticsTrendResponse(BaseModel):
+    service_id: int
+    service_name: str
+    checked_at: AwareDatetime
+    total_checks: int
+    up: int
+    down: int
+    availability: float
+    avg_response_time: float
+    max_response_time: float
+    p95_response_time: float

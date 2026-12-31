@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
 )
 
+from service_monitor.application.analytics import AnalyticsService
 from service_monitor.application.coordinator import MonitoringCoordinator
 from service_monitor.application.monitoring import (
     MonitoringService,
@@ -16,9 +17,13 @@ from service_monitor.checker import HttpServiceChecker
 from service_monitor.notifications.discord import DiscordNotifier
 from service_monitor.notifications.factory import create_notifier
 from service_monitor.protocols import (
+    AnalyticsRepository,
     CheckRepository,
     ServiceChecker,
     ServiceRepository,
+)
+from service_monitor.repositories.analytics import (
+    SqlAlchemyAnalyticsRepository,
 )
 from service_monitor.repositories.checks import (
     SqlAlchemyCheckRepository,
@@ -141,4 +146,32 @@ def get_monitoring_coordinator(
 MonitoringCoordinatorDep = Annotated[
     MonitoringCoordinator,
     Depends(get_monitoring_coordinator),
+]
+
+
+def get_analytics_repository(
+    session: SessionDep,
+) -> AnalyticsRepository:
+    return SqlAlchemyAnalyticsRepository(session)
+
+
+AnalyticsRepositoryDep = Annotated[
+    AnalyticsRepository,
+    Depends(get_analytics_repository),
+]
+
+
+def get_analytics_service(
+    repository: AnalyticsRepositoryDep,
+    session: SessionDep,
+) -> AnalyticsService:
+    return AnalyticsService(
+        repository=repository,
+        session=session,
+    )
+
+
+AnalyticsServiceDep = Annotated[
+    AnalyticsService,
+    Depends(get_analytics_service),
 ]

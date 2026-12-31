@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator, Generator, Iterator
 from datetime import UTC, datetime
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
@@ -9,14 +9,17 @@ from asgi_lifespan import LifespanManager
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from service_monitor.analytics.models import AnalyticsRecord
 from service_monitor.api.app import create_app
 from service_monitor.api.dependencies import (
+    get_analytics_repository,
     get_check_repository,
     get_db_session,
     get_service_repository,
 )
 from service_monitor.config import get_services
 from service_monitor.models import Service, ServiceConfig
+from service_monitor.protocols import AnalyticsRepository
 from service_monitor.settings import get_settings
 from tests.fakes.check_repository import (
     FakeCheckRepository,
@@ -83,6 +86,7 @@ def app(
     fake_repository: FakeServiceRepository,
     fake_check_repository: FakeCheckRepository,
     mock_session: MagicMock,
+    mock_analytics_repository: AsyncMock,
 ) -> Iterator[FastAPI]:
     monkeypatch.setenv(
         "DATABASE_URL",
@@ -98,6 +102,10 @@ def app(
     )
 
     application.dependency_overrides[get_db_session] = lambda: mock_session
+
+    application.dependency_overrides[get_analytics_repository] = lambda: (
+        mock_analytics_repository
+    )
 
     try:
         yield application
@@ -137,3 +145,27 @@ def disable_real_notifications(
         yield
     finally:
         get_settings.cache_clear()
+
+
+@pytest.fixture
+def mock_analytics_repository() -> AsyncMock:
+    repository = AsyncMock(spec_set=AnalyticsRepository)
+
+    repository.get_records.return_value = [
+        AnalyticsRecord(
+            service_id=1,
+            service_name="Google",
+            status_code=200,
+            response_time=100.0,
+            checked_at=datetime(2026, 12, 30, 10, tzinfo=UTC),
+        ),
+        AnalyticsRecord(
+            service_id=1,
+            service_name="Google",
+            status_code=503,
+            response_time=300.0,
+            checked_at=datetime(2026, 12, 30, 11, tzinfo=UTC),
+        ),
+    ]
+
+    return repository

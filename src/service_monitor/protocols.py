@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Protocol
 
+from service_monitor.analytics.models import AnalyticsRecord
 from service_monitor.models import (
     CheckHistoryFilter,
     CheckResult,
@@ -95,3 +96,13 @@ class CheckRepository(Protocol):
         self,
         service_ids: list[int],
     ) -> dict[int, ServiceStatus]: ...
+
+
+class AnalyticsRepository(Protocol):
+    async def get_records(
+        self,
+        *,
+        start_at: datetime,
+        end_at: datetime,
+        service_id: int | None = None,
+    ) -> list[AnalyticsRecord]: ...

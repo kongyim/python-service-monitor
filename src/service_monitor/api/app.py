@@ -11,6 +11,7 @@ from fastapi import FastAPI
 
 from service_monitor.api.middleware import RequestContextMiddleware
 from service_monitor.api.routers import (
+    analytics,
     checks,
     health,
     services,
@@ -100,6 +101,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(services.router)
     app.include_router(checks.router)
+    app.include_router(analytics.router)
     return app
 
 
