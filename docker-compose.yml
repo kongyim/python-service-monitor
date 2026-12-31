@@ -17,5 +17,59 @@ services:
       timeout: 5s
       retries: 5
 
+  migrate:
+    image: service-monitor:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://monitor:monitor_dev_password@postgres:5432/service_monitor
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: service-monitor:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://monitor:monitor_dev_password@postgres:5432/service_monitor
+      API_HOST: "0.0.0.0"
+      API_PORT: "8000"
+      API_RELOAD: "false"
+      LOG_FORMAT: json
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+    init: true
+
+    stop_grace_period: 30s
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >
+          import urllib.request;
+          urllib.request.urlopen(
+          'http://127.0.0.1:8000/health/ready',
+          timeout=3).close()
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
 volumes:
   postgres_data:
