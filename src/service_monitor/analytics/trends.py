@@ -51,4 +51,11 @@ def calculate_trends(
             "max_response_time",
             "p95_response_time",
         ]
-    ].round(2)
+    ].round(
+        {
+            "availability": 2,
+            "avg_response_time": 2,
+            "max_response_time": 2,
+            "p95_response_time": 2,
+        }
+    )
