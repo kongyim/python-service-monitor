@@ -573,3 +573,43 @@ async def test_validation_error_is_completed_request(
     assert vars(completed)["request_id"] == "validation-001"
 
     assert completed.exc_info is None
+
+
+async def test_failure_log_contains_request_context(
+    middleware_client: AsyncClient,
+    contextual_caplog: pytest.LogCaptureFixture,
+) -> None:
+    with pytest.raises(
+        RuntimeError,
+        match="Unexpected endpoint failure",
+    ):
+        await middleware_client.get(
+            "/error",
+            headers={
+                "X-Request-ID": "failure-001",
+            },
+        )
+
+    records = get_middleware_events(
+        contextual_caplog,
+    )
+
+    assert [vars(record)["event"] for record in records] == [
+        "http.request.started",
+        "http.request.failed",
+    ]
+
+    started, failed = records
+
+    assert vars(started)["request_id"] == "failure-001"
+    assert vars(failed)["request_id"] == "failure-001"
+
+    assert failed.levelno == logging.ERROR
+    assert failed.exc_info is not None
+    assert failed.exc_info[0] is RuntimeError
+
+    assert vars(failed)["status_code"] is None
+    assert vars(failed)["duration_ms"] >= 0
+
+    assert not hasattr(failed, "correlation_id")
+    assert not hasattr(failed, "trigger")
