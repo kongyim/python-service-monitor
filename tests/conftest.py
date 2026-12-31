@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Generator, Iterator
 from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
@@ -122,3 +122,18 @@ async def api_client(
 @pytest.fixture
 def fake_check_repository() -> FakeCheckRepository:
     return FakeCheckRepository()
+
+
+@pytest.fixture(autouse=True)
+def disable_real_notifications(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Generator[None]:
+    monkeypatch.setenv("NOTIFICATIONS_ENABLED", "false")
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", "")
+
+    get_settings.cache_clear()
+
+    try:
+        yield
+    finally:
+        get_settings.cache_clear()

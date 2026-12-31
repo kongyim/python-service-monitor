@@ -20,6 +20,7 @@ from service_monitor.models import (
     ServiceConfig,
     ServiceStatus,
 )
+from service_monitor.notifications.discord import DiscordNotifier
 from service_monitor.protocols import (
     CheckRepository,
     ServiceChecker,
@@ -786,3 +787,108 @@ async def test_monitoring_status_changes(
     configured_mocks.check_repository.get_latest_statuses.assert_awaited_once_with(
         [101, 205]
     )
+
+
+async def test_send_notifications_on_status_change(
+    configured_mocks: MonitoringMocks,
+) -> None:
+    notifier = AsyncMock(spec_set=DiscordNotifier)
+    notifier.send.return_value = True
+
+    configured_mocks.check_repository.get_latest_statuses.return_value = {
+        101: ServiceStatus.DOWN,
+        205: ServiceStatus.UP,
+    }
+
+    async def check(service: ServiceConfig) -> CheckResult:
+        return make_check_result(
+            service,
+            status_code=(200 if service.name == "Google" else 503),
+        )
+
+    configured_mocks.checker.check.side_effect = check
+
+    service = MonitoringService(
+        checker=configured_mocks.checker,
+        service_repository=configured_mocks.service_repository,
+        check_repository=configured_mocks.check_repository,
+        session=configured_mocks.session,
+        notifier=notifier,
+    )
+
+    execution = await service.run()
+
+    assert len(execution.events) == 2
+    assert notifier.send.await_count == 2
+
+    for event in execution.events:
+        notifier.send.assert_any_await(event)
+
+
+async def test_no_notification_when_status_unchanged(
+    configured_mocks: MonitoringMocks,
+) -> None:
+    notifier = AsyncMock(spec_set=DiscordNotifier)
+
+    configured_mocks.check_repository.get_latest_statuses.return_value = {
+        101: ServiceStatus.UP,
+        205: ServiceStatus.UP,
+    }
+
+    async def check(service: ServiceConfig) -> CheckResult:
+        return make_check_result(
+            service,
+            status_code=200,
+        )
+
+    configured_mocks.checker.check.side_effect = check
+
+    service = MonitoringService(
+        checker=configured_mocks.checker,
+        service_repository=configured_mocks.service_repository,
+        check_repository=configured_mocks.check_repository,
+        session=configured_mocks.session,
+        notifier=notifier,
+    )
+
+    execution = await service.run()
+
+    assert execution.events == []
+    notifier.send.assert_not_awaited()
+
+
+async def test_notification_failure_does_not_fail_monitoring(
+    configured_mocks: MonitoringMocks,
+) -> None:
+    notifier = AsyncMock(spec_set=DiscordNotifier)
+    notifier.send.return_value = False
+
+    configured_mocks.check_repository.get_latest_statuses.return_value = {
+        101: ServiceStatus.UP,
+        205: ServiceStatus.UP,
+    }
+
+    async def check(service: ServiceConfig) -> CheckResult:
+        return make_check_result(
+            service,
+            status_code=503,
+        )
+
+    configured_mocks.checker.check.side_effect = check
+
+    service = MonitoringService(
+        checker=configured_mocks.checker,
+        service_repository=configured_mocks.service_repository,
+        check_repository=configured_mocks.check_repository,
+        session=configured_mocks.session,
+        notifier=notifier,
+    )
+
+    execution = await service.run()
+
+    assert execution.run.total == 2
+    assert execution.run.down == 2
+    assert len(execution.events) == 2
+    assert notifier.send.await_count == 2
+
+    configured_mocks.check_repository.create_run.assert_awaited_once()

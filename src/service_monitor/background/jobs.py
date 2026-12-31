@@ -15,8 +15,10 @@ from service_monitor.logging_context import (
     logging_context,
 )
 from service_monitor.models import MonitoringExecution
+from service_monitor.notifications.factory import create_notifier
 from service_monitor.repositories.checks import SqlAlchemyCheckRepository
 from service_monitor.repositories.services import SqlAlchemyServiceRepository
+from service_monitor.settings import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,11 @@ async def run_monitoring_job(
     ):
         try:
             async with session_factory() as session:
+                notifier = create_notifier(
+                    client=http_client,
+                    settings=get_settings(),
+                )
+
                 checker = HttpServiceChecker(http_client)
 
                 service_repository = SqlAlchemyServiceRepository(session)
@@ -46,6 +53,7 @@ async def run_monitoring_job(
                     service_repository=service_repository,
                     check_repository=check_repository,
                     session=session,
+                    notifier=notifier,
                 )
 
                 return await coordinator.run(
