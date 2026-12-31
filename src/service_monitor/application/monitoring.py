@@ -8,6 +8,7 @@ from service_monitor.models import (
     MonitoringExecution,
     ServiceCheckResult,
 )
+from service_monitor.notifications.discord import DiscordNotifier
 from service_monitor.protocols import (
     CheckRepository,
     ServiceChecker,
@@ -26,11 +27,13 @@ class MonitoringService:
         service_repository: ServiceRepository,
         check_repository: CheckRepository,
         session: AsyncSession,
+        notifier: DiscordNotifier | None = None,
     ) -> None:
         self._checker = checker
         self._service_repository = service_repository
         self._check_repository = check_repository
         self._session = session
+        self._notifier = notifier
 
     async def run(
         self,
@@ -138,6 +141,10 @@ class MonitoringService:
                     "duration_ms": event.response_time,
                 },
             )
+
+        if self._notifier is not None:
+            for event in events:
+                await self._notifier.send(event)
 
         return MonitoringExecution(
             run=run,

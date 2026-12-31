@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import (
     BaseSettings,
     SettingsConfigDict,
@@ -51,6 +51,20 @@ class Settings(BaseSettings):
     )
     monitoring_shutdown_timeout_seconds: float = Field(
         default=10.0,
+        gt=0,
+        allow_inf_nan=False,
+    )
+
+    monitoring_shutdown_timeout_seconds: float = Field(
+        default=10,
+        gt=0,
+        allow_inf_nan=False,
+    )
+
+    notifications_enabled: bool = False
+    discord_webhook_url: SecretStr | None = None
+    notification_timeout_seconds: float = Field(
+        default=10,
         gt=0,
         allow_inf_nan=False,
     )

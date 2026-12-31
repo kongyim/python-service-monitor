@@ -13,6 +13,8 @@ from service_monitor.application.monitoring import (
     MonitoringService,
 )
 from service_monitor.checker import HttpServiceChecker
+from service_monitor.notifications.discord import DiscordNotifier
+from service_monitor.notifications.factory import create_notifier
 from service_monitor.protocols import (
     CheckRepository,
     ServiceChecker,
@@ -24,6 +26,7 @@ from service_monitor.repositories.checks import (
 from service_monitor.repositories.services import (
     SqlAlchemyServiceRepository,
 )
+from service_monitor.settings import get_settings
 
 
 def get_http_client(
@@ -92,17 +95,34 @@ CheckRepositoryDep = Annotated[
 ]
 
 
+def get_notifier(
+    client: HttpClientDep,
+) -> DiscordNotifier | None:
+    return create_notifier(
+        client=client,
+        settings=get_settings(),
+    )
+
+
+NotifierDep = Annotated[
+    DiscordNotifier | None,
+    Depends(get_notifier),
+]
+
+
 def get_monitoring_service(
     checker: CheckerDep,
     service_repository: ServiceRepositoryDep,
     check_repository: CheckRepositoryDep,
     session: SessionDep,
+    notifier: NotifierDep,
 ) -> MonitoringService:
     return MonitoringService(
         checker=checker,
         service_repository=service_repository,
         check_repository=check_repository,
         session=session,
+        notifier=notifier,
     )
 
 
