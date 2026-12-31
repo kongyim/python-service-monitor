@@ -12,6 +12,7 @@ from service_monitor.models import (
     ServiceCheckResult,
     ServiceConfig,
     ServiceStats,
+    ServiceStatus,
 )
 
 
@@ -89,3 +90,8 @@ class CheckRepository(Protocol):
         start_at: datetime | None = None,
         end_at: datetime | None = None,
     ) -> ServiceStats: ...
+
+    async def get_latest_statuses(
+        self,
+        service_ids: list[int],
+    ) -> dict[int, ServiceStatus]: ...

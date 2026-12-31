@@ -294,3 +294,45 @@ class SqlAlchemyCheckRepository:
             max_response_time=row.max_response_time,
             avg_healthy_response_time=(row.avg_healthy_response_time),
         )
+
+    async def get_latest_statuses(
+        self,
+        service_ids: list[int],
+    ) -> dict[int, ServiceStatus]:
+        if not service_ids:
+            return {}
+
+        ranked_results = (
+            select(
+                CheckResultORM.service_id,
+                case(
+                    (
+                        self._healthy_condition(),
+                        ServiceStatus.UP.value,
+                    ),
+                    else_=ServiceStatus.DOWN.value,
+                ).label("status"),
+                func.row_number()
+                .over(
+                    partition_by=CheckResultORM.service_id,
+                    order_by=(
+                        CheckResultORM.checked_at.desc(),
+                        CheckResultORM.id.desc(),
+                    ),
+                )
+                .label("row_number"),
+            )
+            .where(CheckResultORM.service_id.in_(service_ids))
+            .subquery()
+        )
+
+        statement = select(
+            ranked_results.c.service_id,
+            ranked_results.c.status,
+        ).where(ranked_results.c.row_number == 1)
+
+        result = await self._session.execute(statement)
+
+        return {
+            service_id: ServiceStatus(status) for service_id, status in result.all()
+        }

@@ -9,6 +9,7 @@ from service_monitor.models import (
     Page,
     ServiceCheckResult,
     ServiceStats,
+    ServiceStatus,
 )
 
 
@@ -55,8 +56,6 @@ class FakeCheckRepository:
         self.results_by_run[run.id] = list(results)
 
         self._next_id += 1
-
-        self.results_by_run[run.id] = list(results)
 
         historical_results: list[HistoricalCheckResult] = []
 
@@ -226,3 +225,37 @@ class FakeCheckRepository:
                 mean(healthy_durations) if healthy_durations else None
             ),
         )
+
+    async def get_latest_statuses(
+        self,
+        service_ids: list[int],
+    ) -> dict[int, ServiceStatus]:
+        if not service_ids:
+            return {}
+
+        requested_ids = set(service_ids)
+
+        latest_records: dict[
+            int,
+            HistoricalCheckResult,
+        ] = {}
+
+        for records in self.historical_results_by_run.values():
+            for record in records:
+                if record.service_id not in requested_ids:
+                    continue
+
+                previous = latest_records.get(record.service_id)
+
+                if previous is None or (
+                    record.checked_at,
+                    record.id,
+                ) > (
+                    previous.checked_at,
+                    previous.id,
+                ):
+                    latest_records[record.service_id] = record
+
+        return {
+            service_id: record.status for service_id, record in latest_records.items()
+        }

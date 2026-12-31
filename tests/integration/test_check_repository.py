@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import event, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from service_monitor.db.models import (
@@ -658,3 +658,274 @@ async def test_statistics_end_date_only(
     assert stats.min_response_time == 100.0
     assert stats.max_response_time == 200.0
     assert stats.avg_healthy_response_time == 100.0
+
+
+async def test_get_latest_statuses_empty_input(
+    check_repository: SqlAlchemyCheckRepository,
+    seeded_history: SeededHistory,
+) -> None:
+    statuses = await check_repository.get_latest_statuses([])
+
+    assert statuses == {}
+
+
+async def test_get_latest_statuses_no_history(
+    check_repository: SqlAlchemyCheckRepository,
+    service_repository: SqlAlchemyServiceRepository,
+) -> None:
+    service = await service_repository.create(
+        "New Service",
+        "https://example.com",
+    )
+
+    statuses = await check_repository.get_latest_statuses([service.id])
+
+    assert statuses == {}
+
+
+async def test_get_latest_statuses_multiple_services(
+    check_repository: SqlAlchemyCheckRepository,
+    seeded_history: SeededHistory,
+) -> None:
+    statuses = await check_repository.get_latest_statuses(
+        [
+            seeded_history.google.id,
+            seeded_history.github.id,
+        ]
+    )
+
+    assert statuses == {
+        seeded_history.google.id: ServiceStatus.DOWN,
+        seeded_history.github.id: ServiceStatus.UP,
+    }
+
+    assert all(isinstance(status, ServiceStatus) for status in statuses.values())
+
+
+async def test_get_latest_statuses_requested_services_only(
+    check_repository: SqlAlchemyCheckRepository,
+    seeded_history: SeededHistory,
+) -> None:
+    statuses = await check_repository.get_latest_statuses([seeded_history.github.id])
+
+    assert statuses == {
+        seeded_history.github.id: ServiceStatus.UP,
+    }
+
+
+async def test_get_latest_statuses_unknown_service(
+    check_repository: SqlAlchemyCheckRepository,
+    seeded_history: SeededHistory,
+) -> None:
+    statuses = await check_repository.get_latest_statuses([999999])
+
+    assert statuses == {}
+
+
+async def test_get_latest_statuses_duplicate_ids(
+    check_repository: SqlAlchemyCheckRepository,
+    seeded_history: SeededHistory,
+) -> None:
+    service_id = seeded_history.google.id
+
+    statuses = await check_repository.get_latest_statuses(
+        [service_id, service_id, service_id]
+    )
+
+    assert statuses == {
+        service_id: ServiceStatus.DOWN,
+    }
+
+
+async def test_get_latest_statuses_mixed_history(
+    check_repository: SqlAlchemyCheckRepository,
+    service_repository: SqlAlchemyServiceRepository,
+    seeded_history: SeededHistory,
+) -> None:
+    new_service = await service_repository.create(
+        "New Service",
+        "https://example.com",
+    )
+
+    statuses = await check_repository.get_latest_statuses(
+        [
+            seeded_history.google.id,
+            seeded_history.github.id,
+            new_service.id,
+            999999,
+        ]
+    )
+
+    assert statuses == {
+        seeded_history.google.id: ServiceStatus.DOWN,
+        seeded_history.github.id: ServiceStatus.UP,
+    }
+
+    assert statuses.get(new_service.id) is None
+
+
+@pytest.mark.parametrize(
+    ("status_code", "expected"),
+    [
+        (100, ServiceStatus.DOWN),
+        (199, ServiceStatus.DOWN),
+        (200, ServiceStatus.UP),
+        (204, ServiceStatus.UP),
+        (299, ServiceStatus.UP),
+        (300, ServiceStatus.DOWN),
+        (404, ServiceStatus.DOWN),
+        (503, ServiceStatus.DOWN),
+        (599, ServiceStatus.DOWN),
+        (None, ServiceStatus.DOWN),
+    ],
+)
+async def test_get_latest_statuses_classification(
+    check_repository: SqlAlchemyCheckRepository,
+    service_repository: SqlAlchemyServiceRepository,
+    status_code: int | None,
+    expected: ServiceStatus,
+) -> None:
+    service = await service_repository.create(
+        "Test Service",
+        "https://example.com",
+    )
+
+    await check_repository.create_run(
+        started_at=BASE_TIME,
+        completed_at=BASE_TIME + timedelta(seconds=1),
+        results=[
+            make_result(
+                service,
+                status_code=status_code,
+            )
+        ],
+    )
+
+    statuses = await check_repository.get_latest_statuses([service.id])
+
+    assert statuses[service.id] is expected
+
+
+async def test_get_latest_statuses_same_timestamp(
+    check_repository: SqlAlchemyCheckRepository,
+    service_repository: SqlAlchemyServiceRepository,
+    db_session: AsyncSession,
+) -> None:
+    service = await service_repository.create(
+        "Test Service",
+        "https://example.com",
+    )
+
+    for status_code in (200, 503):
+        await check_repository.create_run(
+            started_at=BASE_TIME - timedelta(seconds=1),
+            completed_at=BASE_TIME,
+            results=[
+                make_result(
+                    service,
+                    status_code=status_code,
+                )
+            ],
+        )
+
+    await db_session.execute(
+        update(CheckResultORM)
+        .where(CheckResultORM.service_id == service.id)
+        .values(checked_at=BASE_TIME)
+    )
+
+    await db_session.flush()
+
+    statuses = await check_repository.get_latest_statuses([service.id])
+
+    assert statuses == {
+        service.id: ServiceStatus.DOWN,
+    }
+
+
+async def test_get_latest_statuses_timestamp_priority(
+    check_repository: SqlAlchemyCheckRepository,
+    service_repository: SqlAlchemyServiceRepository,
+    db_session: AsyncSession,
+) -> None:
+    service = await service_repository.create(
+        "Test Service",
+        "https://example.com",
+    )
+
+    for checked_at, status_code in (
+        (BASE_TIME + timedelta(minutes=5), 200),
+        (BASE_TIME, 503),
+    ):
+        run = await check_repository.create_run(
+            started_at=checked_at - timedelta(seconds=1),
+            completed_at=checked_at,
+            results=[
+                make_result(
+                    service,
+                    status_code=status_code,
+                )
+            ],
+        )
+
+        await db_session.execute(
+            update(CheckResultORM)
+            .where(CheckResultORM.check_run_id == run.id)
+            .values(checked_at=checked_at)
+        )
+
+    await db_session.flush()
+
+    statuses = await check_repository.get_latest_statuses([service.id])
+
+    assert statuses == {
+        service.id: ServiceStatus.UP,
+    }
+
+
+async def test_get_latest_statuses_query_count(
+    check_repository: SqlAlchemyCheckRepository,
+    seeded_history: SeededHistory,
+    db_session: AsyncSession,
+) -> None:
+    connection = await db_session.connection()
+    statements: list[str] = []
+
+    def before_cursor_execute(
+        conn: object,
+        cursor: object,
+        statement: str,
+        parameters: object,
+        context: object,
+        executemany: bool,
+    ) -> None:
+        statements.append(statement)
+
+    event.listen(
+        connection.sync_connection,
+        "before_cursor_execute",
+        before_cursor_execute,
+    )
+
+    try:
+        empty = await check_repository.get_latest_statuses([])
+
+        assert empty == {}
+        assert statements == []
+
+        statuses = await check_repository.get_latest_statuses(
+            [
+                seeded_history.google.id,
+                seeded_history.github.id,
+            ]
+        )
+
+        assert len(statuses) == 2
+        assert len(statements) == 1
+
+    finally:
+        event.remove(
+            connection.sync_connection,
+            "before_cursor_execute",
+            before_cursor_execute,
+        )
