@@ -17,6 +17,7 @@ from service_monitor.models import (
     Service,
     ServiceCheckResult,
     ServiceConfig,
+    ServiceStatus,
 )
 from service_monitor.protocols import (
     CheckRepository,
@@ -90,6 +91,8 @@ def mocks() -> MonitoringMocks:
     check_repository = AsyncMock(
         spec_set=CheckRepository,
     )
+
+    check_repository.get_latest_statuses.return_value = {}
 
     session = MagicMock(
         spec_set=AsyncSession,
@@ -456,6 +459,16 @@ async def test_transaction_boundaries(
             down=0,
         )
 
+    async def get_latest_statuses(
+        service_ids: list[int],
+    ) -> dict[int, ServiceStatus]:
+        assert transaction_active
+        assert service_ids == [101, 205]
+
+        events.append("LOAD_PREVIOUS_STATUSES")
+
+        return {}
+
     configured_mocks.session.begin.side_effect = transaction
 
     configured_mocks.service_repository.get_all.side_effect = get_all
@@ -463,6 +476,10 @@ async def test_transaction_boundaries(
     configured_mocks.checker.check.side_effect = check
 
     configured_mocks.check_repository.create_run.side_effect = create_run
+
+    configured_mocks.check_repository.get_latest_statuses.side_effect = (
+        get_latest_statuses
+    )
 
     await monitoring_service.run()
 
@@ -473,6 +490,7 @@ async def test_transaction_boundaries(
         "HTTP_CHECK",
         "HTTP_CHECK",
         "BEGIN",
+        "LOAD_PREVIOUS_STATUSES",
         "SAVE_RESULTS",
         "END",
     ]
@@ -604,7 +622,13 @@ async def test_structured_monitoring_event_fields(
     ):
         execution = await monitoring_service.run()
 
-    started, completed = get_monitoring_events(caplog)
+    started, completed, status_changed = get_monitoring_events(caplog)
+
+    assert vars(status_changed)["event"] == "monitoring.status_changed"
+    assert vars(status_changed)["event_type"] == "INITIAL_FAILURE"
+    assert vars(status_changed)["service_id"] == 205
+    assert vars(status_changed)["previous_status"] is None
+    assert vars(status_changed)["current_status"] == ServiceStatus.DOWN
 
     assert started.__dict__["event"] == ("monitoring.started")
     assert started.__dict__["total"] == 2

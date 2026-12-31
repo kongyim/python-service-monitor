@@ -384,12 +384,18 @@ async def test_manual_monitoring_context(
         contextual_caplog,
     )
 
-    assert [vars(record)["event"] for record in records] == [
+    started, completed, *status_changes = records
+
+    assert [vars(record)["event"] for record in (started, completed)] == [
         "monitoring.started",
         "monitoring.completed",
     ]
 
-    started, completed = records
+    assert len(status_changes) == response.json()["down"]
+    for record in status_changes:
+        assert vars(record)["event"] == "monitoring.status_changed"
+        assert vars(record)["event_type"] == "INITIAL_FAILURE"
+        assert vars(record)["run_id"] == response.json()["run_id"]
 
     correlation_id = vars(started)["correlation_id"]
 

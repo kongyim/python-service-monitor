@@ -1,6 +1,10 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from service_monitor.events import MonitoringEvent
 
 
 class ServiceStatus(StrEnum):
@@ -142,3 +146,4 @@ class MonitoringExecution:
     run: CheckRun
     results: list[CheckResult]
     execution_time: float
+    events: list["MonitoringEvent"] = field(default_factory=lambda: [])

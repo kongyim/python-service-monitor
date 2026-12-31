@@ -14,6 +14,7 @@ from service_monitor.protocols import (
     ServiceRepository,
 )
 from service_monitor.runner import run_checks
+from service_monitor.transitions import build_monitoring_events
 
 logger = logging.getLogger(__name__)
 
@@ -78,9 +79,20 @@ class MonitoringService:
         ]
 
         async with self._session.begin():
+            previous_statuses = await self._check_repository.get_latest_statuses(
+                [item.service_id for item in service_results]
+            )
+
             run = await self._check_repository.create_run(
                 started_at=started_at,
                 completed_at=completed_at,
+                results=service_results,
+            )
+
+            events = build_monitoring_events(
+                run_id=run.id,
+                occurred_at=completed_at,
+                previous_statuses=previous_statuses,
                 results=service_results,
             )
 
@@ -106,8 +118,30 @@ class MonitoringService:
             },
         )
 
+        for event in events:
+            logger.info(
+                "%s: %s (%s -> %s)",
+                event.event_type,
+                event.service_name,
+                event.previous_status,
+                event.current_status,
+                extra={
+                    "event": "monitoring.status_changed",
+                    "event_id": str(event.event_id),
+                    "event_type": event.event_type.value,
+                    "run_id": event.run_id,
+                    "service_id": event.service_id,
+                    "service_name": event.service_name,
+                    "previous_status": event.previous_status,
+                    "current_status": event.current_status,
+                    "status_code": event.status_code,
+                    "duration_ms": event.response_time,
+                },
+            )
+
         return MonitoringExecution(
             run=run,
             results=results,
             execution_time=execution_time,
+            events=events,
         )
