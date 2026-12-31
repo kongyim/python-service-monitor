@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from service_monitor.application.monitoring import (
     MonitoringService,
 )
+from service_monitor.events import MonitoringEventType
 from service_monitor.models import (
     CheckResult,
     CheckRun,
@@ -746,4 +747,42 @@ async def test_commit_failure_does_not_log_completed(
         None,
         None,
         None,
+    )
+
+
+async def test_monitoring_status_changes(
+    monitoring_service: MonitoringService,
+    configured_mocks: MonitoringMocks,
+) -> None:
+    configured_mocks.check_repository.get_latest_statuses.return_value = {
+        101: ServiceStatus.DOWN,
+        205: ServiceStatus.UP,
+    }
+
+    async def check(
+        service: ServiceConfig,
+    ) -> CheckResult:
+        return make_check_result(
+            service,
+            status_code=(200 if service.name == "Google" else 503),
+        )
+
+    configured_mocks.checker.check.side_effect = check
+
+    execution = await monitoring_service.run()
+
+    assert len(execution.events) == 2
+
+    recovered, failed = execution.events
+
+    assert recovered.service_id == 101
+    assert recovered.event_type is (MonitoringEventType.SERVICE_RECOVERED)
+
+    assert failed.service_id == 205
+    assert failed.event_type is (MonitoringEventType.SERVICE_DOWN)
+
+    assert all(event.run_id == execution.run.id for event in execution.events)
+
+    configured_mocks.check_repository.get_latest_statuses.assert_awaited_once_with(
+        [101, 205]
     )
