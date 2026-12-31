@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 15
 
     env:
+      DATABASE_URL: postgresql+psycopg://monitor_test:monitor_test_password@localhost:5433/service_monitor_test
+      TEST_DATABASE_URL: postgresql+psycopg://monitor_test:monitor_test_password@localhost:5433/service_monitor_test
       NOTIFICATIONS_ENABLED: "false"
       DISCORD_WEBHOOK_URL: ""
       MONITORING_ENABLED: "false"
