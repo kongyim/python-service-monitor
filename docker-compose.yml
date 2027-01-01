@@ -71,5 +71,16 @@ services:
       retries: 3
       start_period: 15s
 
+  frontend:
+    image: service-monitor-frontend:local
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   postgres_data:

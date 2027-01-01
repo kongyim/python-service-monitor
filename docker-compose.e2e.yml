@@ -1,0 +1,66 @@
+# Isolated, disposable stack. No production env file, database or volumes.
+name: service-monitor-e2e
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: service_monitor_e2e
+      POSTGRES_USER: e2e
+      POSTGRES_PASSWORD: e2e_local_only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U e2e -d service_monitor_e2e"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  migrate:
+    image: service-monitor-e2e-api:local
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://e2e:e2e_local_only@postgres:5432/service_monitor_e2e
+    depends_on:
+      postgres:
+        condition: service_healthy
+  target:
+    image: python:3.13-alpine
+    command: ["python", "/target.py"]
+    volumes:
+      - ./scripts/e2e_target.py:/target.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/ok').close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api:
+    image: service-monitor-e2e-api:local
+    build: .
+    init: true
+    environment:
+      DATABASE_URL: postgresql+psycopg://e2e:e2e_local_only@postgres:5432/service_monitor_e2e
+      MONITORING_ENABLED: "false"
+      NOTIFICATIONS_ENABLED: "false"
+      DISCORD_WEBHOOK_URL: ""
+      API_HOST: "0.0.0.0"
+      API_PORT: "8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      target:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready').close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  frontend:
+    image: service-monitor-e2e-frontend:local
+    build: ./frontend
+    volumes:
+      - ./frontend/e2e/stack-marker.json:/usr/share/nginx/html/e2e-stack.json:ro
+    ports:
+      - "127.0.0.1:18080:80"
+    depends_on:
+      api:
+        condition: service_healthy

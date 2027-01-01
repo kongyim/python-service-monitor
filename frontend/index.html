@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#122723" />
+    <meta
+      name="description"
+      content="Service monitoring, availability and response-time analytics."
+    />
+    <title>Signal / Service Monitor</title>
+    <script>
+      try {
+        const t = localStorage.getItem('signal-theme');
+        document.documentElement.classList.toggle(
+          'dark',
+          t === 'dark' ||
+            (!t && matchMedia('(prefers-color-scheme: dark)').matches),
+        );
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

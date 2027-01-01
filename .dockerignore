@@ -27,3 +27,4 @@ reports
 
 docker-compose.test.yml
 coverage.xml
+frontend/
